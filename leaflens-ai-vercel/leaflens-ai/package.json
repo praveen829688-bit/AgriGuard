@@ -1,0 +1,23 @@
+{
+  "name": "leaflens-ai",
+  "version": "1.0.0",
+  "description": "LeafLens — Humanized AI Plant Disease Detection & Field Decision Support Web App (Vercel-ready)",
+  "private": true,
+  "scripts": {
+    "dev": "npx serve . -l 3000",
+    "build": "echo 'Static build ready for Vercel deployment'",
+    "vercel-dev": "npx vercel dev",
+    "deploy": "npx vercel --prod"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "keywords": [
+    "plant-disease-detection",
+    "agriculture-ai",
+    "computer-vision",
+    "vercel",
+    "image-processing"
+  ],
+  "license": "MIT"
+}

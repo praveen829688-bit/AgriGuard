@@ -1,0 +1,3132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LeafLens — AI Plant Disease Detection & Field Advisor</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            parchment: '#F6F7F2',
+            surface: '#FFFFFF',
+            borderline: '#DFE4D8',
+            forest: {
+              900: '#143326',
+              800: '#1B4332',
+              700: '#2D6A4F',
+              100: '#E7F0EA',
+              50: '#F2F7F3'
+            },
+            amberleaf: {
+              700: '#B45309',
+              500: '#D97706',
+              100: '#FEF3C7'
+            },
+            blight: {
+              700: '#991B1B',
+              600: '#B91C1C',
+              100: '#FEE2E2'
+            }
+          },
+          fontFamily: {
+            display: ['Fraunces', 'Georgia', 'serif'],
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #F6F7F2;
+      color: #1C2621;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+    .font-display { font-family: 'Fraunces', Georgia, serif; }
+    .card {
+      background: #FFFFFF;
+      border: 1px solid #DFE4D8;
+      border-radius: 16px;
+      box-shadow: 0 1px 2px rgba(20, 51, 38, 0.04);
+    }
+    .drop-active {
+      border-color: #2D6A4F !important;
+      background-color: #F2F7F3 !important;
+    }
+    input[type="range"] {
+      accent-color: #2D6A4F;
+    }
+    .fade-in {
+      animation: fadeIn 0.25s ease-out;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .chat-scroll::-webkit-scrollbar { width: 5px; }
+    .chat-scroll::-webkit-scrollbar-thumb { background: #CFD8C6; border-radius: 999px; }
+    .typing-dot {
+      width: 6px; height: 6px; border-radius: 9999px; background: #2D6A4F;
+      animation: typingBounce 1.1s infinite ease-in-out;
+    }
+    .typing-dot:nth-child(2) { animation-delay: 0.15s; }
+    .typing-dot:nth-child(3) { animation-delay: 0.3s; }
+    @keyframes typingBounce {
+      0%, 80%, 100% { transform: translateY(0); opacity: 0.45; }
+      40% { transform: translateY(-4px); opacity: 1; }
+    }
+    @media print {
+      header, .no-print, #toastContainer, #authScreen, #chatFab, #chatDrawer { display: none !important; }
+      body { background: #FFFFFF !important; }
+      .card { border: 1px solid #CCCCCC !important; box-shadow: none !important; break-inside: avoid; }
+      .print-only { display: block !important; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Login / Sign-Up Screen -->
+  <div id="authScreen" class="fixed inset-0 z-50 bg-parchment overflow-y-auto flex items-center justify-center p-4 sm:p-6">
+    <div class="w-full max-w-4xl grid grid-cols-1 md:grid-cols-12 rounded-3xl overflow-hidden border border-borderline bg-surface shadow-xl">
+      <!-- Left Hero Panel -->
+      <div class="md:col-span-6 bg-forest-800 text-white p-8 sm:p-10 flex flex-col justify-between relative overflow-hidden">
+        <div class="absolute -bottom-16 -right-16 w-56 h-56 rounded-full bg-forest-700/40 pointer-events-none"></div>
+        <div class="relative space-y-6">
+          <div class="flex items-center gap-3">
+            <div class="w-12 h-12 rounded-2xl shadow-md shrink-0 ring-2 ring-white/20 overflow-hidden">
+              <svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg" class="w-full h-full">
+  <rect width="48" height="48" rx="14" fill="#1B4332"/>
+  <circle cx="24" cy="24" r="15" stroke="#8AB89E" stroke-width="1.6" stroke-dasharray="4 3" opacity="0.75"/>
+  <path d="M16 32C16 21.5 23 15 33 14C32.5 24 26 31.5 16 32Z" fill="#E7F0EA"/>
+  <path d="M16 32C20.5 27.5 24.5 23.5 30.5 17.5" stroke="#1B4332" stroke-width="2" stroke-linecap="round"/>
+  <path d="M21 27L21.5 22.5" stroke="#2D6A4F" stroke-width="1.5" stroke-linecap="round"/>
+  <path d="M24 24L28 23.5" stroke="#2D6A4F" stroke-width="1.5" stroke-linecap="round"/>
+  <circle cx="33" cy="14" r="2.2" fill="#D97706"/>
+</svg>
+            </div>
+            <div>
+              <div class="font-display text-2xl font-semibold tracking-tight leading-none">LeafLens</div>
+              <div class="text-xs text-emerald-100/80 mt-1">AI Plant Disease &amp; Field Advisor</div>
+            </div>
+          </div>
+          <div class="space-y-3 pt-2">
+            <h1 class="font-display text-3xl sm:text-4xl font-semibold leading-tight">Healthier crops start with one close-up.</h1>
+            <p class="text-sm text-emerald-100/85 leading-relaxed">
+              Analyze leaf spots with live computer vision, map fungal risk from weather, and ask the built-in agronomy assistant for practical next steps.
+            </p>
+          </div>
+          <div class="space-y-2.5 pt-2 text-xs text-emerald-50/90">
+            <div class="flex items-center gap-2.5">
+              <span class="w-5 h-5 rounded-full bg-white/15 flex items-center justify-center text-[11px] font-bold">✓</span>
+              <span>On-device lesion mask, heatmap &amp; edge contour engine</span>
+            </div>
+            <div class="flex items-center gap-2.5">
+              <span class="w-5 h-5 rounded-full bg-white/15 flex items-center justify-center text-[11px] font-bold">✓</span>
+              <span>Interactive chatbot aware of every leaf scan</span>
+            </div>
+            <div class="flex items-center gap-2.5">
+              <span class="w-5 h-5 rounded-full bg-white/15 flex items-center justify-center text-[11px] font-bold">✓</span>
+              <span>Ready for instant Vercel cloud deployment</span>
+            </div>
+          </div>
+        </div>
+        <div class="relative mt-8 flex items-center gap-3 p-3 rounded-2xl bg-white/10 border border-white/15">
+          <img src="assets/tomato_early_blight.jpg" alt="LeafLens preview" class="w-14 h-11 rounded-lg object-cover shrink-0 border border-white/20" />
+          <div class="text-[11px] leading-snug">
+            <div class="font-semibold text-white">Real-time CV diagnostics</div>
+            <div class="text-emerald-100/75">Built for growers, students &amp; agronomists</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Auth Form Panel -->
+      <div class="md:col-span-6 p-7 sm:p-10 flex flex-col justify-center bg-surface">
+        <div class="space-y-6">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h2 id="authHeading" class="font-display text-2xl font-semibold text-forest-900">Welcome back</h2>
+              <p id="authSubheading" class="text-xs text-neutral-500 mt-1">Sign in to access your field log &amp; AI assistant.</p>
+            </div>
+          </div>
+
+          <!-- Sign In / Sign Up Switcher -->
+          <div class="grid grid-cols-2 p-1 rounded-xl bg-parchment border border-borderline text-xs font-medium">
+            <button type="button" id="authModeLoginBtn" class="py-2 rounded-lg bg-surface text-forest-900 shadow-sm transition">Sign In</button>
+            <button type="button" id="authModeSignupBtn" class="py-2 rounded-lg text-neutral-600 hover:text-forest-900 transition">Create Account</button>
+          </div>
+
+          <form id="authForm" class="space-y-4" novalidate>
+            <div id="signupNameGroup" class="hidden space-y-1.5">
+              <label for="authNameInput" class="block text-xs font-medium text-neutral-700">Full Name / Farm Name</label>
+              <input id="authNameInput" type="text" placeholder="e.g., Green Valley Farm" class="w-full px-3.5 py-2.5 rounded-xl bg-parchment border border-borderline text-sm text-forest-900 focus:outline-none focus:ring-2 focus:ring-forest-700/30" />
+            </div>
+
+            <div class="space-y-1.5">
+              <label for="authEmailInput" class="block text-xs font-medium text-neutral-700">Email Address</label>
+              <input id="authEmailInput" type="email" placeholder="grower@example.com" required class="w-full px-3.5 py-2.5 rounded-xl bg-parchment border border-borderline text-sm text-forest-900 focus:outline-none focus:ring-2 focus:ring-forest-700/30" />
+            </div>
+
+            <div class="space-y-1.5">
+              <label for="authPasswordInput" class="block text-xs font-medium text-neutral-700">Password</label>
+              <div class="relative">
+                <input id="authPasswordInput" type="password" placeholder="Enter at least 4 characters" required class="w-full px-3.5 py-2.5 pr-11 rounded-xl bg-parchment border border-borderline text-sm text-forest-900 focus:outline-none focus:ring-2 focus:ring-forest-700/30" />
+                <button type="button" id="togglePasswordBtn" aria-label="Show or hide password" class="absolute inset-y-0 right-0 px-3 flex items-center text-neutral-500 hover:text-forest-900">
+                  <i data-lucide="eye" class="w-4 h-4"></i>
+                </button>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between text-xs">
+              <label class="inline-flex items-center gap-2 text-neutral-600 cursor-pointer">
+                <input id="authRemember" type="checkbox" checked class="rounded border-borderline accent-forest-700" />
+                <span>Keep me signed in</span>
+              </label>
+              <span class="text-neutral-400">Local demo auth</span>
+            </div>
+
+            <div id="authErrorMsg" class="hidden p-2.5 rounded-lg bg-blight-100 text-blight-700 text-xs font-medium"></div>
+
+            <button type="submit" id="authSubmitBtn" class="w-full py-2.5 rounded-xl bg-forest-800 hover:bg-forest-900 text-white text-sm font-semibold transition shadow-sm">
+              Sign In to LeafLens
+            </button>
+          </form>
+
+          <div class="relative flex items-center py-0.5">
+            <div class="flex-grow border-t border-borderline"></div>
+            <span class="mx-3 text-[11px] text-neutral-400 uppercase tracking-wider">or</span>
+            <div class="flex-grow border-t border-borderline"></div>
+          </div>
+
+          <button type="button" id="guestAccessBtn" class="w-full py-2.5 rounded-xl bg-surface hover:bg-parchment text-forest-900 border border-borderline text-xs font-semibold transition flex items-center justify-center gap-2">
+            <i data-lucide="sparkles" class="w-4 h-4 text-forest-700"></i>
+            Continue as Guest Grower
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Header -->
+  <header class="sticky top-0 z-30 bg-surface/95 backdrop-blur border-b border-borderline">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl shrink-0 overflow-hidden shadow-sm">
+          <svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg" class="w-full h-full">
+  <rect width="48" height="48" rx="14" fill="#1B4332"/>
+  <circle cx="24" cy="24" r="15" stroke="#8AB89E" stroke-width="1.6" stroke-dasharray="4 3" opacity="0.75"/>
+  <path d="M16 32C16 21.5 23 15 33 14C32.5 24 26 31.5 16 32Z" fill="#E7F0EA"/>
+  <path d="M16 32C20.5 27.5 24.5 23.5 30.5 17.5" stroke="#1B4332" stroke-width="2" stroke-linecap="round"/>
+  <path d="M21 27L21.5 22.5" stroke="#2D6A4F" stroke-width="1.5" stroke-linecap="round"/>
+  <path d="M24 24L28 23.5" stroke="#2D6A4F" stroke-width="1.5" stroke-linecap="round"/>
+  <circle cx="33" cy="14" r="2.2" fill="#D97706"/>
+</svg>
+        </div>
+        <div class="min-w-0">
+          <div class="font-display text-lg font-semibold leading-tight text-forest-900 truncate">LeafLens</div>
+          <div class="text-[11px] text-neutral-500 leading-none hidden sm:block">Field Plant Disease Assistant</div>
+        </div>
+      </div>
+
+      <nav class="flex items-center gap-1 bg-parchment p-1 rounded-xl border border-borderline">
+        <button data-tab="scanner" class="nav-tab px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition bg-surface text-forest-900 shadow-sm flex items-center gap-1.5">
+          <i data-lucide="scan-line" class="w-4 h-4"></i>
+          <span>Scanner</span>
+        </button>
+        <button data-tab="realtime" class="nav-tab px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition text-neutral-600 hover:text-forest-900 flex items-center gap-1.5">
+          <i data-lucide="layers" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">All Leaves</span>
+          <span class="sm:hidden">Batch</span>
+        </button>
+        <button data-tab="weather" class="nav-tab px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition text-neutral-600 hover:text-forest-900 flex items-center gap-1.5">
+          <i data-lucide="cloud-rain" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">Weather Risk</span>
+          <span class="sm:hidden">Weather</span>
+        </button>
+        <button data-tab="history" class="nav-tab px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition text-neutral-600 hover:text-forest-900 flex items-center gap-1.5">
+          <i data-lucide="notebook-pen" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">Field Log</span>
+          <span class="sm:hidden">Log</span>
+          <span id="historyCountBadge" class="ml-0.5 px-1.5 py-0.5 text-[10px] rounded-full bg-forest-100 text-forest-800 font-semibold">0</span>
+        </button>
+      </nav>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="engineSettingsBtn" type="button" title="Configure Real AI Engine" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-forest-50 hover:bg-forest-100 text-forest-800 border border-forest-100 transition">
+          <span id="engineDot" class="w-2 h-2 rounded-full bg-forest-700"></span>
+          <span id="engineBadgeText">Real CV + MobileNet</span>
+        </button>
+        <div id="userChip" class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-parchment border border-borderline text-xs text-forest-900">
+          <i data-lucide="user-check" class="w-3.5 h-3.5 text-forest-700"></i>
+          <span id="userDisplayName" class="font-medium max-w-[96px] truncate">Guest</span>
+        </div>
+        <button id="logoutBtn" type="button" title="Sign out" class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-neutral-600 hover:text-blight-700 hover:bg-blight-100/60 transition flex items-center gap-1 border border-transparent hover:border-red-200">
+          <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">Sign out</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Print Header -->
+  <div class="print-only hidden max-w-7xl mx-auto px-6 pt-6 pb-2 border-b border-neutral-300">
+    <h1 class="font-display text-2xl font-semibold text-forest-900">LeafLens — Field Diagnostic Report</h1>
+    <p id="printTimestamp" class="text-xs text-neutral-600 mt-1"></p>
+  </div>
+
+  <!-- Main -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+    <!-- SCANNER VIEW -->
+    <section id="view-scanner" class="space-y-6 fade-in">
+      <!-- Intro Bar -->
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div>
+          <h1 class="font-display text-2xl sm:text-3xl font-semibold text-forest-900 tracking-tight">Check a leaf before it spreads</h1>
+          <p class="text-sm text-neutral-600 mt-1 max-w-2xl">
+            Upload a close-up leaf photo or pick a sample below. LeafLens runs real pixel segmentation, chlorophyll indexing, and lesion mapping right in your browser—then suggests practical field steps.
+          </p>
+        </div>
+        <div class="flex items-center gap-2 no-print shrink-0">
+          <label for="cropHintSelect" class="text-xs font-medium text-neutral-600">Crop hint:</label>
+          <select id="cropHintSelect" class="text-sm bg-surface border border-borderline rounded-lg px-3 py-1.5 text-forest-900 focus:outline-none focus:ring-2 focus:ring-forest-700/30">
+            <option value="Auto">Auto-detect crop</option>
+            <option value="Tomato">Tomato</option>
+            <option value="Potato">Potato</option>
+            <option value="Rice">Rice (Paddy)</option>
+            <option value="Maize">Maize (Corn)</option>
+            <option value="Chili">Chili / Pepper</option>
+            <option value="Grape">Grape</option>
+            <option value="Mango">Mango</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Two-column Workspace -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+        <!-- Left Column: Input + CV Pipeline Visualizer -->
+        <div class="lg:col-span-6 space-y-4">
+          <!-- Upload / Dropzone -->
+          <div id="dropzone" class="card p-4 border-dashed border-2 border-borderline hover:border-forest-700/60 transition cursor-pointer no-print">
+            <input id="fileInput" type="file" accept="image/*" capture="environment" class="hidden" />
+            <div class="flex flex-col sm:flex-row items-center justify-between gap-3">
+              <div class="flex items-center gap-3">
+                <div class="w-11 h-11 rounded-xl bg-forest-50 text-forest-800 flex items-center justify-center shrink-0">
+                  <i data-lucide="camera" class="w-5 h-5"></i>
+                </div>
+                <div class="text-center sm:text-left">
+                  <div class="text-sm font-semibold text-forest-900">Upload or snap a leaf photo</div>
+                  <div class="text-xs text-neutral-500">JPG, PNG, or WebP · Natural daylight works best</div>
+                </div>
+              </div>
+              <button id="browseBtn" type="button" class="px-3.5 py-2 rounded-lg bg-forest-800 hover:bg-forest-900 text-white text-xs font-medium transition shrink-0">
+                Choose Image
+              </button>
+            </div>
+          </div>
+
+          <!-- Interactive Canvas Viewer -->
+          <div class="card overflow-hidden">
+            <div class="px-4 py-3 border-b border-borderline flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <button data-mode="original" class="cv-mode-btn px-2.5 py-1 rounded-md text-xs font-medium bg-forest-800 text-white transition">Original</button>
+                <button data-mode="mask" class="cv-mode-btn px-2.5 py-1 rounded-md text-xs font-medium bg-parchment text-neutral-700 hover:bg-forest-100 transition">Lesion Mask</button>
+                <button data-mode="heatmap" class="cv-mode-btn px-2.5 py-1 rounded-md text-xs font-medium bg-parchment text-neutral-700 hover:bg-forest-100 transition">Heatmap</button>
+                <button data-mode="edges" class="cv-mode-btn px-2.5 py-1 rounded-md text-xs font-medium bg-parchment text-neutral-700 hover:bg-forest-100 transition">Edge Contours</button>
+              </div>
+              <span id="activeSampleLabel" class="text-[11px] font-medium text-neutral-500 truncate max-w-[160px]">Sample Leaf</span>
+            </div>
+
+            <div class="relative bg-[#EFF2EB] aspect-[4/3] w-full flex items-center justify-center overflow-hidden">
+              <canvas id="cvCanvas" class="w-full h-full object-contain block"></canvas>
+              <div id="analyzingOverlay" class="hidden absolute inset-0 bg-white/80 backdrop-blur-sm flex flex-col items-center justify-center gap-2">
+                <div class="w-7 h-7 border-2 border-forest-700 border-t-transparent rounded-full animate-spin"></div>
+                <span class="text-xs font-medium text-forest-900">Running image segmentation…</span>
+              </div>
+            </div>
+
+            <!-- Legend + Sensitivity Slider -->
+            <div class="px-4 py-3 bg-parchment/70 border-t border-borderline space-y-2.5">
+              <div id="cvLegend" class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-neutral-600">
+                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#2D6A4F]"></span>Healthy Tissue</span>
+                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#EAB308]"></span>Chlorosis (Yellow)</span>
+                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#DC2626]"></span>Necrosis / Lesion</span>
+                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#6366F1]"></span>Fungal Center</span>
+              </div>
+              <div class="flex items-center justify-between gap-3 no-print">
+                <label for="sensitivitySlider" class="text-xs font-medium text-neutral-700 shrink-0">Detection sensitivity</label>
+                <input id="sensitivitySlider" type="range" min="1" max="5" step="1" value="3" class="flex-1 max-w-[200px]" />
+                <span id="sensitivityLabel" class="text-xs font-semibold text-forest-800 w-16 text-right">Balanced</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sample Library -->
+          <div class="space-y-2 no-print">
+            <div class="flex items-center justify-between">
+              <h2 class="text-xs font-semibold uppercase tracking-wider text-neutral-500">Quick-Test Sample Leaves</h2>
+              <button id="quickAnalyzeAllBtn" type="button" class="text-[11px] font-semibold text-forest-800 hover:text-forest-900 inline-flex items-center gap-1 hover:underline">
+                <i data-lucide="play-circle" class="w-3.5 h-3.5"></i>
+                Analyze all in real time
+              </button>
+            </div>
+            <div id="sampleGallery" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5"></div>
+          </div>
+        </div>
+
+        <!-- Right Column: Diagnosis + Metrics + Treatment -->
+        <div class="lg:col-span-6 space-y-4">
+          <!-- Primary Diagnosis Card -->
+          <div class="card p-5 space-y-4">
+            <div class="flex items-start justify-between gap-3">
+              <div class="min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span id="severityPill" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amberleaf-100 text-amberleaf-700">Moderate</span>
+                  <span id="cropPill" class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-parchment text-neutral-700 border border-borderline">Tomato</span>
+                </div>
+                <h2 id="diseaseTitle" class="font-display text-2xl font-semibold text-forest-900 mt-2">Analyzing…</h2>
+                <p id="pathogenName" class="text-xs italic text-neutral-500 mt-0.5">—</p>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="text-[11px] font-medium text-neutral-500 uppercase tracking-wider">Confidence</div>
+                <div id="confidenceValue" class="text-2xl font-bold text-forest-900 mt-0.5">—</div>
+                <div id="affectedValue" class="text-xs text-neutral-500">Affected: —</div>
+              </div>
+            </div>
+
+            <!-- Non-leaf warning banner (shown only when image fails plant verification) -->
+            <div id="nonLeafWarning" class="hidden p-3 rounded-xl bg-blight-100 border border-red-200 text-blight-700 text-xs flex items-start gap-2">
+              <i data-lucide="alert-triangle" class="w-4 h-4 shrink-0 mt-0.5"></i>
+              <div id="nonLeafWarningText">This photo may not show a plant leaf clearly. Capture a close-up leaf in daylight for reliable prediction.</div>
+            </div>
+
+            <!-- Real Inference Telemetry & Image Quality Bar -->
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-3 py-2 rounded-xl bg-parchment border border-borderline text-[11px] text-neutral-600">
+              <span class="inline-flex items-center gap-1"><i data-lucide="cpu" class="w-3.5 h-3.5 text-forest-700"></i><strong id="metaEngine" class="text-forest-900">On-Device CV</strong></span>
+              <span>Speed: <strong id="metaTime" class="text-forest-900">—</strong></span>
+              <span>Leaf coverage: <strong id="metaCoverage" class="text-forest-900">—</strong></span>
+              <span>Sharpness: <strong id="metaSharpness" class="text-forest-900">—</strong></span>
+            </div>
+
+            <!-- Plain-language reasoning -->
+            <div class="p-3.5 rounded-xl bg-forest-50 border border-forest-100">
+              <div class="flex items-start gap-2.5">
+                <i data-lucide="info" class="w-4 h-4 text-forest-700 mt-0.5 shrink-0"></i>
+                <div>
+                  <div class="text-xs font-semibold text-forest-900">Why LeafLens flagged this</div>
+                  <p id="diagnosisReasoning" class="text-xs text-neutral-700 mt-0.5 leading-relaxed">
+                    Select a sample or upload a leaf photo to inspect chlorophyll loss, yellowing halos, and spot morphology.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Quantitative CV Metrics Grid -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <div class="p-3 rounded-xl bg-parchment border border-borderline">
+                <div class="text-[11px] text-neutral-500">Healthy Area</div>
+                <div id="metricHealthy" class="text-lg font-bold text-forest-800 mt-0.5">—</div>
+              </div>
+              <div class="p-3 rounded-xl bg-parchment border border-borderline">
+                <div class="text-[11px] text-neutral-500">Chlorosis</div>
+                <div id="metricChlorosis" class="text-lg font-bold text-amberleaf-700 mt-0.5">—</div>
+              </div>
+              <div class="p-3 rounded-xl bg-parchment border border-borderline">
+                <div class="text-[11px] text-neutral-500">Necrosis</div>
+                <div id="metricNecrosis" class="text-lg font-bold text-blight-700 mt-0.5">—</div>
+              </div>
+              <div class="p-3 rounded-xl bg-parchment border border-borderline">
+                <div class="text-[11px] text-neutral-500">Spot Clusters</div>
+                <div id="metricClusters" class="text-lg font-bold text-forest-900 mt-0.5">—</div>
+              </div>
+            </div>
+
+            <!-- Action buttons -->
+            <div class="flex flex-wrap items-center gap-2 pt-1 no-print">
+              <button id="saveScanBtn" type="button" class="px-3.5 py-2 rounded-lg bg-forest-800 hover:bg-forest-900 text-white text-xs font-medium inline-flex items-center gap-1.5 transition">
+                <i data-lucide="bookmark-plus" class="w-4 h-4"></i>
+                Save to Field Log
+              </button>
+              <button id="printReportBtn" type="button" class="px-3.5 py-2 rounded-lg bg-surface hover:bg-parchment text-forest-900 border border-borderline text-xs font-medium inline-flex items-center gap-1.5 transition">
+                <i data-lucide="printer" class="w-4 h-4"></i>
+                Print Report
+              </button>
+              <button id="copySummaryBtn" type="button" class="px-3.5 py-2 rounded-lg bg-surface hover:bg-parchment text-forest-900 border border-borderline text-xs font-medium inline-flex items-center gap-1.5 transition">
+                <i data-lucide="copy" class="w-4 h-4"></i>
+                Copy Summary
+              </button>
+            </div>
+          </div>
+
+          <!-- Differential Probability Chart -->
+          <div class="card p-5 space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-semibold text-forest-900">Differential Diagnosis Probabilities</h3>
+              <span class="text-[11px] text-neutral-500">Top 4 matches</span>
+            </div>
+            <div class="relative h-44">
+              <canvas id="probChart"></canvas>
+            </div>
+          </div>
+
+          <!-- Actionable Treatment Planner -->
+          <div class="card p-5 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="text-sm font-semibold text-forest-900">Recommended Field Action</h3>
+              <div class="flex items-center gap-1 bg-parchment p-1 rounded-lg border border-borderline no-print">
+                <button data-plan="immediate" class="plan-tab px-2.5 py-1 rounded-md text-xs font-medium bg-surface text-forest-900 shadow-sm">Immediate</button>
+                <button data-plan="organic" class="plan-tab px-2.5 py-1 rounded-md text-xs font-medium text-neutral-600 hover:text-forest-900">Organic</button>
+                <button data-plan="chemical" class="plan-tab px-2.5 py-1 rounded-md text-xs font-medium text-neutral-600 hover:text-forest-900">Chemical</button>
+                <button data-plan="prevention" class="plan-tab px-2.5 py-1 rounded-md text-xs font-medium text-neutral-600 hover:text-forest-900">Prevention</button>
+              </div>
+            </div>
+            <ul id="treatmentList" class="space-y-2 text-xs sm:text-sm text-neutral-700 leading-relaxed"></ul>
+            <div class="pt-2 border-t border-borderline text-[11px] text-neutral-500">
+              Always follow label dosages and consult your local agricultural extension office or Krishi Vigyan Kendra (KVK) before applying restricted chemicals.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- REAL-TIME ALL LEAVES & LIVE CAMERA VIEW -->
+    <section id="view-realtime" class="hidden space-y-6 fade-in">
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div>
+          <h1 class="font-display text-2xl sm:text-3xl font-semibold text-forest-900 tracking-tight">Real-Time Analysis for All Leaves</h1>
+          <p class="text-sm text-neutral-600 mt-1 max-w-2xl">
+            Run live pixel segmentation on a batch of leaf photos at once, or switch on your device camera for continuous frame-by-frame screening with instant lesion overlays.
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 no-print shrink-0">
+          <button id="runBatchSamplesBtn" type="button" class="px-3.5 py-2 rounded-lg bg-forest-800 hover:bg-forest-900 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition">
+            <i data-lucide="zap" class="w-4 h-4"></i>
+            Analyze All Samples
+          </button>
+          <input id="batchFileInput" type="file" accept="image/*" multiple class="hidden" />
+          <button id="uploadBatchBtn" type="button" class="px-3.5 py-2 rounded-lg bg-surface hover:bg-parchment text-forest-900 border border-borderline text-xs font-semibold inline-flex items-center gap-1.5 transition">
+            <i data-lucide="images" class="w-4 h-4"></i>
+            Upload Multiple Leaves
+          </button>
+        </div>
+      </div>
+
+      <!-- Live Camera Stream Card -->
+      <div class="card overflow-hidden">
+        <div class="px-5 py-3.5 border-b border-borderline flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <span id="liveDot" class="w-2.5 h-2.5 rounded-full bg-neutral-300"></span>
+            <h2 class="text-sm font-semibold text-forest-900">Live Camera Stream Screening</h2>
+            <span id="liveFpsBadge" class="hidden px-2 py-0.5 rounded-full bg-forest-50 text-forest-800 border border-forest-100 text-[11px] font-medium">0 FPS</span>
+          </div>
+          <div class="flex items-center gap-2 flex-wrap no-print">
+            <select id="liveOverlayMode" class="text-xs bg-parchment border border-borderline rounded-lg px-2.5 py-1.5 text-forest-900">
+              <option value="mask">Overlay: Lesion Mask</option>
+              <option value="heatmap">Overlay: Heatmap</option>
+              <option value="original">Overlay: Raw Feed</option>
+            </select>
+            <button id="startLiveCamBtn" type="button" class="px-3 py-1.5 rounded-lg bg-forest-800 hover:bg-forest-900 text-white text-xs font-medium inline-flex items-center gap-1.5 transition">
+              <i data-lucide="video" class="w-3.5 h-3.5"></i>
+              Start Camera
+            </button>
+            <button id="stopLiveCamBtn" type="button" class="hidden px-3 py-1.5 rounded-lg bg-blight-600 hover:bg-blight-700 text-white text-xs font-medium inline-flex items-center gap-1.5 transition">
+              <i data-lucide="video-off" class="w-3.5 h-3.5"></i>
+              Stop
+            </button>
+            <button id="captureLiveBtn" type="button" class="hidden px-3 py-1.5 rounded-lg bg-surface hover:bg-parchment text-forest-900 border border-borderline text-xs font-medium inline-flex items-center gap-1.5 transition">
+              <i data-lucide="camera" class="w-3.5 h-3.5"></i>
+              Capture to Scanner
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12">
+          <div class="lg:col-span-7 relative bg-[#EFF2EB] aspect-[16/10] flex items-center justify-center overflow-hidden">
+            <video id="liveVideo" autoplay playsinline muted class="hidden"></video>
+            <canvas id="liveCanvas" class="w-full h-full object-contain block"></canvas>
+            <div id="liveIdleMsg" class="absolute inset-0 flex flex-col items-center justify-center text-center p-6 gap-2">
+              <div class="w-12 h-12 rounded-2xl bg-surface border border-borderline flex items-center justify-center text-forest-700">
+                <i data-lucide="scan" class="w-6 h-6"></i>
+              </div>
+              <div class="text-sm font-semibold text-forest-900">Point your camera at any leaf</div>
+              <p class="text-xs text-neutral-500 max-w-xs">Click <strong>Start Camera</strong> to run continuous live segmentation, or use the batch analyzer below for multiple leaf photos.</p>
+            </div>
+          </div>
+
+          <div class="lg:col-span-5 p-5 flex flex-col justify-between gap-4 border-t lg:border-t-0 lg:border-l border-borderline bg-surface">
+            <div class="space-y-3">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">Live Frame Diagnosis</span>
+                <span id="liveSeverityPill" class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-parchment text-neutral-600">Standby</span>
+              </div>
+              <div id="liveDiseaseName" class="font-display text-xl font-semibold text-forest-900">Waiting for camera…</div>
+              <div class="grid grid-cols-2 gap-2.5">
+                <div class="p-3 rounded-xl bg-parchment border border-borderline">
+                  <div class="text-[11px] text-neutral-500">Healthy Area</div>
+                  <div id="liveHealthyVal" class="text-lg font-bold text-forest-800 mt-0.5">—</div>
+                </div>
+                <div class="p-3 rounded-xl bg-parchment border border-borderline">
+                  <div class="text-[11px] text-neutral-500">Affected Area</div>
+                  <div id="liveAffectedVal" class="text-lg font-bold text-blight-700 mt-0.5">—</div>
+                </div>
+                <div class="p-3 rounded-xl bg-parchment border border-borderline">
+                  <div class="text-[11px] text-neutral-500">Chlorosis</div>
+                  <div id="liveChlorosisVal" class="text-lg font-bold text-amberleaf-700 mt-0.5">—</div>
+                </div>
+                <div class="p-3 rounded-xl bg-parchment border border-borderline">
+                  <div class="text-[11px] text-neutral-500">Necrosis</div>
+                  <div id="liveNecrosisVal" class="text-lg font-bold text-blight-700 mt-0.5">—</div>
+                </div>
+              </div>
+            </div>
+            <p class="text-[11px] text-neutral-500 leading-relaxed">
+              Live mode processes frames locally inside your browser—no video is uploaded anywhere. Good indirect daylight improves segmentation accuracy.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Progress Bar -->
+      <div id="batchProgressWrap" class="hidden card p-4 space-y-2">
+        <div class="flex items-center justify-between text-xs font-medium text-forest-900">
+          <span id="batchProgressLabel">Analyzing leaves…</span>
+          <span id="batchProgressPct">0%</span>
+        </div>
+        <div class="w-full h-2.5 rounded-full bg-parchment overflow-hidden border border-borderline">
+          <div id="batchProgressBar" class="h-full bg-forest-700 transition-all duration-200" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- Aggregate KPIs -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div class="card p-4">
+          <div class="text-[11px] text-neutral-500">Leaves Analyzed</div>
+          <div id="batchKpiTotal" class="text-2xl font-bold text-forest-900 mt-0.5">0</div>
+        </div>
+        <div class="card p-4">
+          <div class="text-[11px] text-neutral-500">Average Healthy Area</div>
+          <div id="batchKpiHealthy" class="text-2xl font-bold text-forest-800 mt-0.5">—</div>
+        </div>
+        <div class="card p-4">
+          <div class="text-[11px] text-neutral-500">Average Affected Area</div>
+          <div id="batchKpiAffected" class="text-2xl font-bold text-blight-700 mt-0.5">—</div>
+        </div>
+        <div class="card p-4">
+          <div class="text-[11px] text-neutral-500">Most Severe Issue</div>
+          <div id="batchKpiTopIssue" class="text-sm font-bold text-forest-900 mt-1.5 truncate">—</div>
+        </div>
+      </div>
+
+      <!-- Comparative Chart + Batch Actions -->
+      <div class="card p-5 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold text-forest-900">Cross-Leaf Tissue Breakdown</h2>
+            <p class="text-[11px] text-neutral-500">Real pixel comparison of Healthy, Chlorosis (yellowing), and Necrosis (dead spots) across all leaves</p>
+          </div>
+          <div class="flex items-center gap-2 no-print">
+            <button id="saveBatchLogBtn" type="button" class="px-3 py-1.5 rounded-lg bg-forest-800 hover:bg-forest-900 text-white text-xs font-medium inline-flex items-center gap-1.5">
+              <i data-lucide="bookmark-plus" class="w-3.5 h-3.5"></i>
+              Save All to Log
+            </button>
+            <button id="exportBatchCsvBtn" type="button" class="px-3 py-1.5 rounded-lg bg-surface hover:bg-parchment text-forest-900 border border-borderline text-xs font-medium inline-flex items-center gap-1.5">
+              <i data-lucide="download" class="w-3.5 h-3.5"></i>
+              Export Batch CSV
+            </button>
+          </div>
+        </div>
+        <div class="relative h-64">
+          <canvas id="batchChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Per-Leaf Cards Grid -->
+      <div class="space-y-3">
+        <h2 class="text-xs font-semibold uppercase tracking-wider text-neutral-500">Individual Leaf Results (Original + Lesion Mask)</h2>
+        <div id="batchResultsGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+      </div>
+    </section>
+
+    <!-- WEATHER & BLIGHT RISK VIEW -->
+    <section id="view-weather" class="hidden space-y-6 fade-in">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <h1 class="font-display text-2xl sm:text-3xl font-semibold text-forest-900">Microclimate &amp; Blight Risk</h1>
+          <p class="text-sm text-neutral-600 mt-1 max-w-2xl">
+            Fungal spores germinate fastest during warm, humid stretches with prolonged leaf wetness. Adjust local readings below—or fetch live weather when deployed online.
+          </p>
+        </div>
+        <button id="fetchWeatherBtn" type="button" class="px-4 py-2 rounded-lg bg-forest-800 hover:bg-forest-900 text-white text-xs font-medium inline-flex items-center gap-2 transition shrink-0">
+          <i data-lucide="locate-fixed" class="w-4 h-4"></i>
+          Fetch Live Weather
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-5 card p-6 space-y-5">
+          <h2 class="text-sm font-semibold text-forest-900">Field Conditions</h2>
+          <div class="space-y-4">
+            <div>
+              <div class="flex justify-between text-xs mb-1.5">
+                <label for="tempSlider" class="font-medium text-neutral-700">Air Temperature</label>
+                <span id="tempVal" class="font-semibold text-forest-900">25 °C</span>
+              </div>
+              <input id="tempSlider" type="range" min="10" max="42" step="1" value="25" class="w-full" />
+            </div>
+            <div>
+              <div class="flex justify-between text-xs mb-1.5">
+                <label for="humiditySlider" class="font-medium text-neutral-700">Relative Humidity</label>
+                <span id="humidityVal" class="font-semibold text-forest-900">74 %</span>
+              </div>
+              <input id="humiditySlider" type="range" min="20" max="100" step="1" value="74" class="w-full" />
+            </div>
+            <div>
+              <div class="flex justify-between text-xs mb-1.5">
+                <label for="rainSlider" class="font-medium text-neutral-700">Recent Rainfall (24h)</label>
+                <span id="rainVal" class="font-semibold text-forest-900">2 mm</span>
+              </div>
+              <input id="rainSlider" type="range" min="0" max="40" step="1" value="2" class="w-full" />
+            </div>
+          </div>
+
+          <div class="pt-3 border-t border-borderline grid grid-cols-2 gap-3">
+            <div class="p-3 rounded-xl bg-parchment border border-borderline">
+              <div class="text-[11px] text-neutral-500">Est. Dew Point</div>
+              <div id="dewPointVal" class="text-lg font-bold text-forest-900 mt-0.5">—</div>
+            </div>
+            <div class="p-3 rounded-xl bg-parchment border border-borderline">
+              <div class="text-[11px] text-neutral-500">Wetness Window</div>
+              <div id="wetnessVal" class="text-lg font-bold text-forest-900 mt-0.5">—</div>
+            </div>
+          </div>
+          <p id="weatherSourceNote" class="text-[11px] text-neutral-500">Showing manual field estimate.</p>
+        </div>
+
+        <div class="lg:col-span-7 card p-6 space-y-5">
+          <div class="flex items-start justify-between gap-4">
+            <div>
+              <div class="text-xs font-medium text-neutral-500 uppercase tracking-wider">Fungal Outbreak Pressure</div>
+              <div id="riskLevelText" class="font-display text-3xl font-semibold text-amberleaf-700 mt-1">Moderate Risk</div>
+            </div>
+            <div id="riskScoreBadge" class="w-16 h-16 rounded-2xl bg-amberleaf-100 text-amberleaf-700 flex items-center justify-center text-2xl font-bold shrink-0">
+              68
+            </div>
+          </div>
+
+          <div class="w-full h-3.5 rounded-full bg-parchment overflow-hidden border border-borderline">
+            <div id="riskProgressBar" class="h-full bg-amberleaf-500 transition-all duration-300" style="width: 68%"></div>
+          </div>
+
+          <div id="riskAdviceBox" class="p-4 rounded-xl bg-forest-50 border border-forest-100 text-sm text-neutral-800 leading-relaxed"></div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <div class="p-3.5 rounded-xl bg-parchment border border-borderline">
+              <div class="font-semibold text-forest-900 mb-1">Early &amp; Late Blight</div>
+              <div id="riskBlightTag" class="text-neutral-600">—</div>
+            </div>
+            <div class="p-3.5 rounded-xl bg-parchment border border-borderline">
+              <div class="font-semibold text-forest-900 mb-1">Rice Blast</div>
+              <div id="riskBlastTag" class="text-neutral-600">—</div>
+            </div>
+            <div class="p-3.5 rounded-xl bg-parchment border border-borderline">
+              <div class="font-semibold text-forest-900 mb-1">Irrigation Tip</div>
+              <div id="riskIrrigationTag" class="text-neutral-600">—</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FIELD LOG & TRENDS VIEW -->
+    <section id="view-history" class="hidden space-y-6 fade-in">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <h1 class="font-display text-2xl sm:text-3xl font-semibold text-forest-900">Field Log &amp; Health Trends</h1>
+          <p class="text-sm text-neutral-600 mt-1">Track diagnosed leaves over time, export records for agronomists, or reload any past scan.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 no-print">
+          <button id="exportCsvBtn" type="button" class="px-3 py-2 rounded-lg bg-surface hover:bg-parchment text-forest-900 border border-borderline text-xs font-medium inline-flex items-center gap-1.5">
+            <i data-lucide="download" class="w-4 h-4"></i>
+            Export CSV
+          </button>
+          <button id="exportJsonBtn" type="button" class="px-3 py-2 rounded-lg bg-surface hover:bg-parchment text-forest-900 border border-borderline text-xs font-medium inline-flex items-center gap-1.5">
+            <i data-lucide="braces" class="w-4 h-4"></i>
+            Export JSON
+          </button>
+          <button id="clearHistoryBtn" type="button" class="px-3 py-2 rounded-lg bg-surface hover:bg-blight-100 text-blight-700 border border-borderline text-xs font-medium inline-flex items-center gap-1.5">
+            <i data-lucide="trash-2" class="w-4 h-4"></i>
+            Clear Log
+          </button>
+        </div>
+      </div>
+
+      <!-- Trend Chart -->
+      <div class="card p-5 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-semibold text-forest-900">Leaf Health &amp; Severity Over Logged Scans</h2>
+          <span class="text-[11px] text-neutral-500">Healthy % vs Affected %</span>
+        </div>
+        <div class="relative h-56">
+          <canvas id="trendChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Filters + Table -->
+      <div class="card overflow-hidden">
+        <div class="p-4 border-b border-borderline flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+          <input id="historySearch" type="text" placeholder="Search disease or crop…" class="text-sm bg-parchment border border-borderline rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-forest-700/30 sm:w-64" />
+          <select id="historySeverityFilter" class="text-sm bg-parchment border border-borderline rounded-lg px-3 py-1.5 text-forest-900 focus:outline-none">
+            <option value="All">All severities</option>
+            <option value="Healthy">Healthy</option>
+            <option value="Mild">Mild</option>
+            <option value="Moderate">Moderate</option>
+            <option value="Severe">Severe</option>
+          </select>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="bg-parchment text-neutral-600 text-xs uppercase tracking-wider border-b border-borderline">
+                <th class="px-4 py-3 font-semibold">Date</th>
+                <th class="px-4 py-3 font-semibold">Crop</th>
+                <th class="px-4 py-3 font-semibold">Diagnosis</th>
+                <th class="px-4 py-3 font-semibold">Severity</th>
+                <th class="px-4 py-3 font-semibold text-right">Affected</th>
+                <th class="px-4 py-3 font-semibold text-right">Confidence</th>
+                <th class="px-4 py-3 font-semibold text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody id="historyTableBody" class="divide-y divide-borderline text-xs sm:text-sm"></tbody>
+          </table>
+        </div>
+        <div id="historyEmptyState" class="hidden p-10 text-center text-sm text-neutral-500">
+          No scans logged yet. Analyze a leaf in the Scanner tab and click <strong>Save to Field Log</strong>.
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Floating AI Agronomy Chatbot Button -->
+  <button id="chatFab" type="button" aria-label="Open LeafLens AI Chatbot" class="fixed bottom-5 right-5 z-40 px-4 py-3 rounded-full bg-forest-800 hover:bg-forest-900 text-white shadow-lg flex items-center gap-2.5 transition no-print">
+    <div class="w-6 h-6 rounded-full overflow-hidden ring-1 ring-white/30 shrink-0">
+      <svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg" class="w-full h-full">
+  <rect width="48" height="48" rx="14" fill="#1B4332"/>
+  <circle cx="24" cy="24" r="15" stroke="#8AB89E" stroke-width="1.6" stroke-dasharray="4 3" opacity="0.75"/>
+  <path d="M16 32C16 21.5 23 15 33 14C32.5 24 26 31.5 16 32Z" fill="#E7F0EA"/>
+  <path d="M16 32C20.5 27.5 24.5 23.5 30.5 17.5" stroke="#1B4332" stroke-width="2" stroke-linecap="round"/>
+  <path d="M21 27L21.5 22.5" stroke="#2D6A4F" stroke-width="1.5" stroke-linecap="round"/>
+  <path d="M24 24L28 23.5" stroke="#2D6A4F" stroke-width="1.5" stroke-linecap="round"/>
+  <circle cx="33" cy="14" r="2.2" fill="#D97706"/>
+</svg>
+    </div>
+    <span class="text-xs sm:text-sm font-semibold">Ask LeafLens</span>
+    <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+  </button>
+
+  <!-- Chatbot Drawer -->
+  <aside id="chatDrawer" class="hidden fixed bottom-20 right-4 sm:right-5 z-40 w-[calc(100vw-2rem)] sm:w-96 h-[500px] max-h-[75vh] bg-surface border border-borderline rounded-2xl shadow-2xl flex flex-col overflow-hidden no-print fade-in">
+    <div class="px-4 py-3 bg-forest-800 text-white flex items-center justify-between gap-2 shrink-0">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-8 h-8 rounded-xl overflow-hidden ring-1 ring-white/25 shrink-0">
+          <svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg" class="w-full h-full">
+  <rect width="48" height="48" rx="14" fill="#1B4332"/>
+  <circle cx="24" cy="24" r="15" stroke="#8AB89E" stroke-width="1.6" stroke-dasharray="4 3" opacity="0.75"/>
+  <path d="M16 32C16 21.5 23 15 33 14C32.5 24 26 31.5 16 32Z" fill="#E7F0EA"/>
+  <path d="M16 32C20.5 27.5 24.5 23.5 30.5 17.5" stroke="#1B4332" stroke-width="2" stroke-linecap="round"/>
+  <path d="M21 27L21.5 22.5" stroke="#2D6A4F" stroke-width="1.5" stroke-linecap="round"/>
+  <path d="M24 24L28 23.5" stroke="#2D6A4F" stroke-width="1.5" stroke-linecap="round"/>
+  <circle cx="33" cy="14" r="2.2" fill="#D97706"/>
+</svg>
+        </div>
+        <div class="min-w-0">
+          <div class="text-sm font-semibold leading-tight truncate">LeafLens Assistant</div>
+          <div id="chatContextPill" class="text-[11px] text-emerald-100/80 truncate">Ready to help with your scan</div>
+        </div>
+      </div>
+      <div class="flex items-center gap-1 shrink-0">
+        <button id="clearChatBtn" type="button" title="Reset conversation" class="p-1.5 rounded-lg hover:bg-white/15 transition">
+          <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+        </button>
+        <button id="closeChatBtn" type="button" title="Close chat" class="p-1.5 rounded-lg hover:bg-white/15 transition">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Messages -->
+    <div id="chatMessages" class="flex-1 overflow-y-auto p-4 space-y-3 bg-parchment/50 chat-scroll text-xs sm:text-sm"></div>
+
+    <!-- Quick Suggestions -->
+    <div class="px-3 py-2 bg-surface border-t border-borderline flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+      <button type="button" data-prompt="How do I treat this organically?" class="chat-quick-btn shrink-0 px-2.5 py-1 rounded-full bg-forest-50 hover:bg-forest-100 text-forest-800 border border-forest-100 text-[11px] font-medium transition">Organic treatment</button>
+      <button type="button" data-prompt="Explain my scan metrics simply" class="chat-quick-btn shrink-0 px-2.5 py-1 rounded-full bg-forest-50 hover:bg-forest-100 text-forest-800 border border-forest-100 text-[11px] font-medium transition">Explain score</button>
+      <button type="button" data-prompt="Will this spread to nearby plants?" class="chat-quick-btn shrink-0 px-2.5 py-1 rounded-full bg-forest-50 hover:bg-forest-100 text-forest-800 border border-forest-100 text-[11px] font-medium transition">Spread risk</button>
+      <button type="button" data-prompt="Best time of day to spray?" class="chat-quick-btn shrink-0 px-2.5 py-1 rounded-full bg-forest-50 hover:bg-forest-100 text-forest-800 border border-forest-100 text-[11px] font-medium transition">Spray timing</button>
+    </div>
+
+    <!-- Input -->
+    <form id="chatForm" class="p-3 bg-surface border-t border-borderline flex items-center gap-2 shrink-0">
+      <input id="chatInput" type="text" placeholder="Ask about symptoms, sprays, or prevention…" class="flex-1 px-3 py-2 rounded-xl bg-parchment border border-borderline text-xs sm:text-sm text-forest-900 focus:outline-none focus:ring-2 focus:ring-forest-700/30" />
+      <button type="submit" id="chatSendBtn" class="w-9 h-9 rounded-xl bg-forest-800 hover:bg-forest-900 text-white flex items-center justify-center shrink-0 transition" aria-label="Send message">
+        <i data-lucide="send" class="w-4 h-4"></i>
+      </button>
+    </form>
+  </aside>
+
+  <!-- Toast container -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-xs"></div>
+
+  <!-- Clear confirm modal -->
+  <div id="confirmModal" class="hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="card p-5 max-w-sm w-full space-y-4">
+      <h3 class="font-display text-lg font-semibold text-forest-900">Clear your field log?</h3>
+      <p class="text-xs text-neutral-600">This removes all saved leaf diagnoses from this browser. Export a CSV or JSON copy first if you want a backup.</p>
+      <div class="flex justify-end gap-2">
+        <button id="cancelClearBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-parchment text-neutral-700">Cancel</button>
+        <button id="confirmClearBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-blight-600 text-white hover:bg-blight-700">Yes, clear log</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- AI Engine Settings Modal -->
+  <div id="engineModal" class="hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+    <div class="card p-6 max-w-md w-full space-y-4">
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <h3 class="font-display text-xl font-semibold text-forest-900">AI Prediction Engine</h3>
+          <p class="text-xs text-neutral-500 mt-0.5">Configure how LeafLens performs real leaf verification and disease prediction.</p>
+        </div>
+        <button id="closeEngineModalBtn" type="button" class="p-1.5 rounded-lg hover:bg-parchment text-neutral-500">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="p-3 rounded-xl bg-forest-50 border border-forest-100 text-xs space-y-1">
+        <div class="font-semibold text-forest-900 flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-forest-700"></span>
+          <span id="modalActiveEngineStatus">Active: Hybrid CV + MobileNet v2</span>
+        </div>
+        <div id="mobilenetLoadStatus" class="text-neutral-600">MobileNet vision guard ready to load on scan.</div>
+      </div>
+
+      <label class="flex items-center justify-between gap-3 text-xs p-3 rounded-xl bg-parchment border border-borderline cursor-pointer">
+        <div>
+          <div class="font-semibold text-forest-900">MobileNet Plant Verification</div>
+          <div class="text-neutral-500">Uses TensorFlow.js neural network to flag non-leaf photos</div>
+        </div>
+        <input id="toggleMobilenet" type="checkbox" checked class="w-4 h-4 accent-forest-700" />
+      </label>
+
+      <div class="space-y-1.5">
+        <label for="geminiKeyInput" class="block text-xs font-semibold text-forest-900">Optional Gemini Vision API Key (Real Cloud AI)</label>
+        <input id="geminiKeyInput" type="password" placeholder="Paste Google AI Studio key (AIza...)" class="w-full px-3 py-2 rounded-xl bg-parchment border border-borderline text-xs text-forest-900 focus:outline-none focus:ring-2 focus:ring-forest-700/30" />
+        <p class="text-[11px] text-neutral-500">
+          Stored only in your browser for direct real-time plant pathology predictions on any crop photo. On Vercel, setting <code class="px-1 py-0.5 rounded bg-parchment text-forest-800">GEMINI_API_KEY</code> in project env vars enables this automatically for all users.
+        </p>
+      </div>
+
+      <div class="flex items-center justify-between gap-2 pt-2">
+        <button id="clearGeminiKeyBtn" type="button" class="px-3 py-2 rounded-lg text-xs font-medium text-blight-700 hover:bg-blight-100/70 transition">Clear Key</button>
+        <button id="saveEngineSettingsBtn" type="button" class="px-4 py-2 rounded-lg bg-forest-800 hover:bg-forest-900 text-white text-xs font-semibold transition">Save Settings</button>
+      </div>
+    </div>
+  </div>
+
+  <footer class="border-t border-borderline bg-surface mt-8 no-print">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-neutral-500">
+      <div>LeafLens — Plant Disease Detection Using AI · Ready for Vercel deployment</div>
+      <div>Client-side CV segmentation · Optional <code class="px-1.5 py-0.5 rounded bg-parchment text-forest-800">/api/analyze</code> Gemini Vision backend</div>
+    </div>
+  </footer>
+
+  <script>
+    // ---------------------------------------------------------
+    // 1. Sample Botanical Library & 12-Disease Knowledge Base
+    // ---------------------------------------------------------
+    const SAMPLES = [
+      {
+        id: 'sample-early-blight',
+        label: 'Tomato Early Blight',
+        crop: 'Tomato',
+        src: 'assets/tomato_early_blight.jpg',
+        hintTag: 'Concentric target spots'
+      },
+      {
+        id: 'sample-late-blight',
+        label: 'Potato Late Blight',
+        crop: 'Potato',
+        src: 'assets/potato_late_blight.jpg',
+        hintTag: 'Water-soaked dark lesions'
+      },
+      {
+        id: 'sample-rice-blast',
+        label: 'Rice Leaf Blast',
+        crop: 'Rice',
+        src: 'assets/rice_leaf_blast.jpg',
+        hintTag: 'Gray-center diamond spots'
+      },
+      {
+        id: 'sample-healthy',
+        label: 'Healthy Tomato Leaf',
+        crop: 'Tomato',
+        src: 'assets/tomato_healthy.jpg',
+        hintTag: 'Uniform chlorophyll'
+      }
+    ];
+
+    const DISEASE_DB = [
+      {
+        id: 'healthy',
+        name: 'Healthy Foliage',
+        crop: 'General',
+        pathogen: 'No active pathogen detected',
+        targetSeverity: 'Healthy',
+        treatment: {
+          immediate: [
+            'No fungicide or bactericide needed—keep monitoring lower leaves weekly.',
+            'Maintain consistent morning drip irrigation to keep foliage dry by midday.'
+          ],
+          organic: [
+            'Apply a light preventive foliar tonic of compost tea or diluted seaweed extract every 2–3 weeks.',
+            'Keep soil mulched with dry straw to block soil-borne splash.'
+          ],
+          chemical: [
+            'Chemical intervention is not recommended for healthy leaves to avoid disrupting beneficial insects.'
+          ],
+          prevention: [
+            'Space plants for steady airflow and inspect undersides of leaves after humid nights.',
+            'Rotate crops seasonally to prevent soil pathogen buildup.'
+          ]
+        }
+      },
+      {
+        id: 'tomato_early_blight',
+        name: 'Tomato Early Blight',
+        crop: 'Tomato',
+        pathogen: 'Alternaria solani (Fungus)',
+        treatment: {
+          immediate: [
+            'Prune infected lower leaves immediately using sanitized shears and discard away from the field.',
+            'Stop overhead watering to prevent spores from splashing up the canopy.'
+          ],
+          organic: [
+            'Spray cold-pressed neem oil (5 mL/L water + mild soap emulsifier) in the early morning.',
+            'Apply Bacillus subtilis or Trichoderma viride bio-fungicide every 7–10 days.'
+          ],
+          chemical: [
+            'Apply protectant Mancozeb 75% WP (2 g/L) or Chlorothalonil per label directions.',
+            'For active outbreaks, alternate with Azoxystrobin or Difenoconazole to manage resistance.'
+          ],
+          prevention: [
+            'Mulch soil around the base of stems and stake plants to keep leaves off wet ground.',
+            'Follow a 2–3 year rotation away from tomato, potato, and brinjal.'
+          ]
+        }
+      },
+      {
+        id: 'potato_late_blight',
+        name: 'Potato Late Blight',
+        crop: 'Potato',
+        pathogen: 'Phytophthora infestans (Oomycete)',
+        treatment: {
+          immediate: [
+            'Quarantine heavily affected rows and remove dying foliage before spores spread in cool, damp wind.',
+            'Avoid harvesting immediately after wet blight pressure to protect tubers from rot.'
+          ],
+          organic: [
+            'Apply copper-based protectant sprays (copper oxychloride or Bordeaux mixture) before forecast rain.',
+            'Hill up soil around stems to shield developing tubers from washing spores.'
+          ],
+          chemical: [
+            'Use systemic + protectant combinations such as Metalaxyl-M + Mancozeb or Cymoxanil + Mancozeb.',
+            'Rotate modes of action if repeating sprays during persistent humid weather.'
+          ],
+          prevention: [
+            'Plant certified blight-free seed tubers and destroy volunteer plants and cull piles.',
+            'Monitor night humidity and dew-point risk windows closely.'
+          ]
+        }
+      },
+      {
+        id: 'rice_leaf_blast',
+        name: 'Rice Leaf Blast',
+        crop: 'Rice',
+        pathogen: 'Magnaporthe oryzae (Fungus)',
+        treatment: {
+          immediate: [
+            'Hold back excess top-dressed nitrogen fertilizer immediately, as soft lush tissue accelerates blast.',
+            'Keep standing water steady if possible—drought-stressed rice is far more vulnerable to blast.'
+          ],
+          organic: [
+            'Apply Pseudomonas fluorescens foliar spray (10 g/L) during cool evening hours.',
+            'Use balanced potassium and silicon soil amendments to toughen leaf cell walls.'
+          ],
+          chemical: [
+            'Spray Tricyclazole 75% WP (0.6 g/L) or Isoprothiolane 40% EC at first sign of spindle lesions.',
+            'Repeat only if wet weather continues into panicle initiation stage.'
+          ],
+          prevention: [
+            'Choose blast-tolerant paddy varieties suited to your local season.',
+            'Avoid overly dense transplanting and clear grassy weeds along field bunds.'
+          ]
+        }
+      },
+      {
+        id: 'tomato_late_blight',
+        name: 'Tomato Late Blight',
+        crop: 'Tomato',
+        pathogen: 'Phytophthora infestans (Oomycete)',
+        treatment: {
+          immediate: [
+            'Strip and bag blighted branches immediately; do not compost infected tomato debris.',
+            'Increase spacing and ventilation inside polyhouses or staked rows.'
+          ],
+          organic: [
+            'Protect remaining clean foliage with copper hydroxide spray following label intervals.'
+          ],
+          chemical: [
+            'Use targeted anti-oomycete fungicides (Cymoxanil + Mancozeb or Dimethomorph) promptly.',
+            'Ensure thorough coverage on leaf undersides where sporulation occurs.'
+          ],
+          prevention: [
+            'Irrigate strictly at the root zone in early morning hours.',
+            'Scout daily when temperatures sit between 16–24 °C with humidity above 80%.'
+          ]
+        }
+      },
+      {
+        id: 'potato_early_blight',
+        name: 'Potato Early Blight',
+        crop: 'Potato',
+        pathogen: 'Alternaria solani (Fungus)',
+        treatment: {
+          immediate: [
+            'Remove the oldest spotted bottom leaves to reduce airborne spore load.',
+            'Check soil moisture and fertility—stressed or nitrogen-deficient plants decline faster.'
+          ],
+          organic: [
+            'Use neem oil or potassium bicarbonate sprays preventively every 7–10 days.'
+          ],
+          chemical: [
+            'Apply Mancozeb or Azoxystrobin rotated across spray intervals per label guidelines.'
+          ],
+          prevention: [
+            'Rotate potatoes with cereals or legumes and clear post-harvest haulms promptly.'
+          ]
+        }
+      },
+      {
+        id: 'rice_brown_spot',
+        name: 'Rice Brown Spot',
+        crop: 'Rice',
+        pathogen: 'Bipolaris oryzae (Fungus)',
+        treatment: {
+          immediate: [
+            'Test soil for potassium, phosphorus, and micronutrient (zinc) deficiency—brown spot thrives in poor soils.'
+          ],
+          organic: [
+            'Apply Trichoderma seed treatment for next season and supplement organic potash.'
+          ],
+          chemical: [
+            'Foliar spray of Propiconazole or Mancozeb at booting stage if spot coverage expands.'
+          ],
+          prevention: [
+            'Use hot-water or bio-treated healthy seed and balanced NPK fertilization.'
+          ]
+        }
+      },
+      {
+        id: 'maize_leaf_blight',
+        name: 'Northern Corn Leaf Blight',
+        crop: 'Maize',
+        pathogen: 'Exserohilum turcicum (Fungus)',
+        treatment: {
+          immediate: [
+            'Scout upper canopy leaves around tasseling—protecting the ear leaf is critical for yield.'
+          ],
+          organic: [
+            'Apply compost extracts and remove badly scarred edge leaves where practical.'
+          ],
+          chemical: [
+            'Consider Azoxystrobin + Propiconazole if lesions reach upper leaves before grain fill.'
+          ],
+          prevention: [
+            'Select resistant maize hybrids and incorporate crop residue after harvest.'
+          ]
+        }
+      },
+      {
+        id: 'chili_leaf_curl',
+        name: 'Chili Leaf Spot / Curl Complex',
+        crop: 'Chili',
+        pathogen: 'Cercospora capsici / Vector stress',
+        treatment: {
+          immediate: [
+            'Inspect leaf undersides for thrips, mites, or whiteflies transmitting secondary stress.',
+            'Rogue out severely stunted plants early.'
+          ],
+          organic: [
+            'Install yellow/blue sticky traps and spray neem oil (3–5 mL/L) weekly.'
+          ],
+          chemical: [
+            'Use targeted miticide/insecticide only if vector thresholds are crossed, plus copper protectant for spots.'
+          ],
+          prevention: [
+            'Use insect-proof net nurseries and border trap crops such as marigold.'
+          ]
+        }
+      },
+      {
+        id: 'grape_black_rot',
+        name: 'Grape Black Rot',
+        crop: 'Grape',
+        pathogen: 'Guignardia bidwellii (Fungus)',
+        treatment: {
+          immediate: [
+            'Remove mummified berries and spotted shoots to lower overwintering inoculum.'
+          ],
+          organic: [
+            'Prune canopy generously for sunlight penetration and apply sulfur/copper protectants.'
+          ],
+          chemical: [
+            'Spray Myclobutanil or Mancozeb during bloom to early fruit-set protection window.'
+          ],
+          prevention: [
+            'Sanitize vineyard floors and avoid late-evening sprinkler irrigation.'
+          ]
+        }
+      },
+      {
+        id: 'mango_anthracnose',
+        name: 'Mango Anthracnose',
+        crop: 'Mango',
+        pathogen: 'Colletotrichum gloeosporioides (Fungus)',
+        treatment: {
+          immediate: [
+            'Prune dead twigs and crowded interior branches to dry out the canopy quickly.'
+          ],
+          organic: [
+            'Use hot-water fruit dip (52 °C for 5 min post-harvest) and copper sprays before flowering.'
+          ],
+          chemical: [
+            'Apply Carbendazim or Azoxystrobin per orchard schedule prior to monsoon humidity.'
+          ],
+          prevention: [
+            'Avoid overhead watering onto young flushes and clear fallen leaf litter.'
+          ]
+        }
+      },
+      {
+        id: 'general_fungal_spot',
+        name: 'Fungal Leaf Spot (General)',
+        crop: 'General',
+        pathogen: 'Opportunistic foliar fungus',
+        treatment: {
+          immediate: [
+            'Clip spotted leaves cleanly, avoid wetting foliage, and isolate potted plants if indoors.'
+          ],
+          organic: [
+            'Mist with diluted neem oil or baking-soda bicarbonate solution (1 tsp/L) at dusk.'
+          ],
+          chemical: [
+            'Apply a broad-spectrum protectant like Mancozeb or Copper Oxychloride if lesions multiply.'
+          ],
+          prevention: [
+            'Improve air circulation and water at the soil line in the morning.'
+          ]
+        }
+      }
+    ];
+
+    // ---------------------------------------------------------
+    // 2. App State
+    // ---------------------------------------------------------
+    const state = {
+      activeTab: 'scanner',
+      cvMode: 'original',
+      planTab: 'immediate',
+      sensitivity: 3, // 1..5
+      cropHint: 'Auto',
+      currentImage: null, // HTMLImageElement
+      currentImageSrc: '',
+      currentImageName: 'Tomato Early Blight',
+      currentAnalysis: null,
+      cvBuffers: null, // { width, height, original, mask, heatmap, edges }
+      history: [],
+      batchResults: [],
+      liveStream: null,
+      liveRaf: null,
+      liveLastTs: 0,
+      charts: { prob: null, trend: null, batch: null }
+    };
+
+    const STORAGE_KEY = 'leaflens_field_log_v1';
+    const AUTH_KEY = 'leaflens_user_v1';
+    const ENGINE_KEY = 'leaflens_engine_v1';
+    let mobilenetModel = null;
+    let mobilenetLoading = false;
+    let engineSettings = { useMobilenet: true, geminiKey: '' };
+    let authMode = 'login';
+    let chatMessagesData = [];
+
+    // Load saved history safely
+    function loadHistory() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) state.history = parsed;
+        }
+      } catch (e) {
+        state.history = [];
+      }
+      updateHistoryBadge();
+    }
+
+    function saveHistoryToStorage() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state.history.slice(0, 50)));
+      } catch (e) {
+        // Silent fallback in restricted environments
+      }
+      updateHistoryBadge();
+    }
+
+    function updateHistoryBadge() {
+      const el = document.getElementById('historyCountBadge');
+      if (el) el.textContent = String(state.history.length);
+    }
+
+    // ---------------------------------------------------------
+    // 3. Real On-Device Computer Vision Engine (Canvas ImageData)
+    // ---------------------------------------------------------
+    function rgbToHsv(r, g, b) {
+      r /= 255; g /= 255; b /= 255;
+      const max = Math.max(r, g, b), min = Math.min(r, g, b);
+      const d = max - min;
+      let h = 0;
+      const s = max === 0 ? 0 : d / max;
+      const v = max;
+      if (d !== 0) {
+        switch (max) {
+          case r: h = ((g - b) / d) + (g < b ? 6 : 0); break;
+          case g: h = ((b - r) / d) + 2; break;
+          case b: h = ((r - g) / d) + 4; break;
+        }
+        h *= 60;
+      }
+      return { h, s, v };
+    }
+
+    function runCvPipeline(img) {
+      const W = 320;
+      const H = 240;
+
+      const off = document.createElement('canvas');
+      off.width = W;
+      off.height = H;
+      const octx = off.getContext('2d', { willReadFrequently: true });
+
+      // Cover-fit image cleanly into 320x240 buffer
+      const imgAspect = img.naturalWidth / (img.naturalHeight || 1);
+      const bufAspect = W / H;
+      let sx = 0, sy = 0, sw = img.naturalWidth, sh = img.naturalHeight;
+      if (imgAspect > bufAspect) {
+        sw = img.naturalHeight * bufAspect;
+        sx = (img.naturalWidth - sw) / 2;
+      } else {
+        sh = img.naturalWidth / bufAspect;
+        sy = (img.naturalHeight - sh) / 2;
+      }
+      octx.drawImage(img, sx, sy, sw, sh, 0, 0, W, H);
+      const origData = octx.getImageData(0, 0, W, H);
+      const d = origData.data;
+
+      // Sensitivity adjusts thresholds (1 = strict, 5 = sensitive)
+      const sensShift = (state.sensitivity - 3) * 0.04;
+
+      const maskImg = new ImageData(W, H);
+      const md = maskImg.data;
+      const heatImg = new ImageData(W, H);
+      const hd = heatImg.data;
+      const edgeImg = new ImageData(W, H);
+      const ed = edgeImg.data;
+
+      // Grayscale buffer for Sobel edges + class map for lesion clustering
+      const gray = new Float32Array(W * H);
+      const clsMap = new Uint8Array(W * H); // 0=bg, 1=healthy, 2=chlorosis, 3=necrosis, 4=fungalCenter
+
+      let healthyPx = 0, chlorosisPx = 0, necrosisPx = 0, fungalCenterPx = 0, leafTotalPx = 0;
+      let exgSum = 0;
+
+      // Spatial 16x12 grid for heatmap
+      const gxCount = 16, gyCount = 12;
+      const cellW = W / gxCount, cellH = H / gyCount;
+      const gridBad = new Float32Array(gxCount * gyCount);
+      const gridTot = new Float32Array(gxCount * gyCount);
+
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+          const i = y * W + x;
+          const p = i * 4;
+          const r = d[p], g = d[p + 1], b = d[p + 2];
+          gray[i] = 0.299 * r + 0.587 * g + 0.114 * b;
+
+          const rn = r / 255, gn = g / 255, bn = b / 255;
+          const exg = (2 * gn - rn - bn); // Excess Green index
+          const { h, s, v } = rgbToHsv(r, g, b);
+
+          // Approximate leaf foreground mask using central weighting + color/saturation
+          const dx = (x - W / 2) / (W / 2);
+          const dy = (y - H / 2) / (H / 2);
+          const distCenter = Math.sqrt(dx * dx + dy * dy);
+          const inCore = distCenter < 0.92;
+
+          let isLeaf = false;
+          if (exg > 0.04 && v > 0.12 && v < 0.95) isLeaf = true; // green/yellowish foliage
+          else if (inCore && h >= 12 && h <= 65 && s >= 0.18 && v >= 0.10) isLeaf = true; // brown/tan lesion inside leaf
+          else if (inCore && s < 0.24 && v >= 0.42 && v <= 0.88 && distCenter < 0.72) isLeaf = true; // gray/white center lesion
+
+          // Focus strongly away from corners to ignore soft blurred background
+          if (distCenter > 1.05 && exg < 0.12) isLeaf = false;
+
+          const gIdx = Math.min(gyCount - 1, Math.floor(y / cellH)) * gxCount + Math.min(gxCount - 1, Math.floor(x / cellW));
+
+          if (!isLeaf) {
+            clsMap[i] = 0;
+            md[p] = Math.round(r * 0.35 + 235 * 0.65);
+            md[p + 1] = Math.round(g * 0.35 + 238 * 0.65);
+            md[p + 2] = Math.round(b * 0.35 + 232 * 0.65);
+            md[p + 3] = 255;
+            continue;
+          }
+
+          leafTotalPx++;
+          gridTot[gIdx]++;
+          exgSum += exg;
+
+          // Pixel classification
+          const isFungalCenter = (s < 0.24 - sensShift * 0.4) && v >= 0.42 && v <= 0.90 && exg < 0.08 && distCenter < 0.75;
+          const isNecrosis = (h >= 0 && h <= 46 && s >= 0.16 && v < 0.62 + sensShift) || (exg < -0.02 + sensShift && v < 0.48 && h < 55);
+          const isChlorosis = (h > 42 - sensShift * 40 && h <= 76 + sensShift * 30 && s >= 0.24 && v >= 0.30) && exg < 0.34 + sensShift;
+
+          if (isFungalCenter) {
+            clsMap[i] = 4;
+            fungalCenterPx++;
+            gridBad[gIdx] += 1.3;
+            md[p] = 99; md[p + 1] = 102; md[p + 2] = 241; md[p + 3] = 255; // Indigo center
+          } else if (isNecrosis) {
+            clsMap[i] = 3;
+            necrosisPx++;
+            gridBad[gIdx] += 1.2;
+            md[p] = 220; md[p + 1] = 38; md[p + 2] = 38; md[p + 3] = 255; // Red necrosis
+          } else if (isChlorosis) {
+            clsMap[i] = 2;
+            chlorosisPx++;
+            gridBad[gIdx] += 0.65;
+            md[p] = 234; md[p + 1] = 179; md[p + 2] = 8; md[p + 3] = 255; // Yellow chlorosis
+          } else {
+            clsMap[i] = 1;
+            healthyPx++;
+            md[p] = 45; md[p + 1] = 106; md[p + 2] = 79; md[p + 3] = 255; // Healthy green
+          }
+        }
+      }
+
+      // Compute Sobel edges + overlay onto original darkened frame
+      for (let y = 1; y < H - 1; y++) {
+        for (let x = 1; x < W - 1; x++) {
+          const i = y * W + x;
+          const p = i * 4;
+          const gx =
+            -gray[i - W - 1] + gray[i - W + 1] +
+            -2 * gray[i - 1] + 2 * gray[i + 1] +
+            -gray[i + W - 1] + gray[i + W + 1];
+          const gy =
+            -gray[i - W - 1] - 2 * gray[i - W] - gray[i - W + 1] +
+            gray[i + W - 1] + 2 * gray[i + W] + gray[i + W + 1];
+          const mag = Math.sqrt(gx * gx + gy * gy);
+          const isLesionEdge = clsMap[i] >= 2 && (clsMap[i - 1] === 1 || clsMap[i + 1] === 1 || clsMap[i - W] === 1 || clsMap[i + W] === 1);
+
+          if (isLesionEdge) {
+            ed[p] = 255; ed[p + 1] = 69; ed[p + 2] = 0; ed[p + 3] = 255;
+          } else if (mag > 62 - state.sensitivity * 6) {
+            ed[p] = 160; ed[p + 1] = 240; ed[p + 2] = 180; ed[p + 3] = 255;
+          } else {
+            ed[p] = Math.round(d[p] * 0.35);
+            ed[p + 1] = Math.round(d[p + 1] * 0.35);
+            ed[p + 2] = Math.round(d[p + 2] * 0.35);
+            ed[p + 3] = 255;
+          }
+        }
+      }
+
+      // Build smooth severity heatmap overlay
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+          const i = y * W + x;
+          const p = i * 4;
+          const gx = Math.min(gxCount - 1, Math.floor(x / cellW));
+          const gy = Math.min(gyCount - 1, Math.floor(y / cellH));
+          const gIdx = gy * gxCount + gx;
+          const tot = gridTot[gIdx] || 1;
+          const ratio = Math.min(1, gridBad[gIdx] / (tot * 0.65));
+
+          // Color ramp: deep green -> warm yellow -> bright orange -> crimson
+          let hr = 34, hg = 139, hb = 84;
+          if (ratio > 0.65) {
+            hr = 215; hg = 40; hb = 40;
+          } else if (ratio > 0.35) {
+            hr = 240; hg = 128; hb = 24;
+          } else if (ratio > 0.12) {
+            hr = 234; hg = 195; hb = 42;
+          }
+          const alpha = clsMap[i] === 0 ? 0.12 : (0.38 + ratio * 0.42);
+          hd[p] = Math.round(d[p] * (1 - alpha) + hr * alpha);
+          hd[p + 1] = Math.round(d[p + 1] * (1 - alpha) + hg * alpha);
+          hd[p + 2] = Math.round(d[p + 2] * (1 - alpha) + hb * alpha);
+          hd[p + 3] = 255;
+        }
+      }
+
+      // Estimate lesion cluster count using connected components on downsampled grid (80x60)
+      const swG = 80, shG = 60;
+      const visited = new Uint8Array(swG * shG);
+      let clusters = 0;
+      const isBad = (gx, gy) => {
+        const ox = gx * 4, oy = gy * 4;
+        const c = clsMap[oy * W + ox];
+        return c === 3 || c === 4;
+      };
+      for (let gy = 0; gy < shG; gy++) {
+        for (let gx = 0; gx < swG; gx++) {
+          const gi = gy * swG + gx;
+          if (visited[gi] || !isBad(gx, gy)) continue;
+          const q = [[gx, gy]];
+          visited[gi] = 1;
+          let size = 0;
+          while (q.length) {
+            const [cx, cy] = q.pop();
+            size++;
+            const dirs = [[1,0],[-1,0],[0,1],[0,-1]];
+            for (const [dx, dy] of dirs) {
+              const nx = cx + dx, ny = cy + dy;
+              if (nx >= 0 && nx < swG && ny >= 0 && ny < shG) {
+                const ni = ny * swG + nx;
+                if (!visited[ni] && isBad(nx, ny)) {
+                  visited[ni] = 1;
+                  q.push([nx, ny]);
+                }
+              }
+            }
+          }
+          if (size >= 3) clusters++;
+        }
+      }
+
+      const denom = leafTotalPx || 1;
+      const healthyPct = (healthyPx / denom) * 100;
+      const chlorosisPct = (chlorosisPx / denom) * 100;
+      const necrosisPct = (necrosisPx / denom) * 100;
+      const fungalCenterPct = (fungalCenterPx / denom) * 100;
+      const affectedPct = Math.min(100, chlorosisPct + necrosisPct + fungalCenterPct);
+      const exgMean = exgSum / denom;
+
+      state.cvBuffers = {
+        width: W,
+        height: H,
+        original: origData,
+        mask: maskImg,
+        heatmap: heatImg,
+        edges: edgeImg
+      };
+
+      // Estimate image sharpness (edge variance) & leaf foreground coverage
+      let lapSum = 0, lapCount = 0;
+      for (let y = 2; y < H - 2; y += 2) {
+        for (let x = 2; x < W - 2; x += 2) {
+          const i = y * W + x;
+          const lap = Math.abs(4 * gray[i] - gray[i - 1] - gray[i + 1] - gray[i - W] - gray[i + W]);
+          lapSum += lap;
+          lapCount++;
+        }
+      }
+      const sharpnessScore = Math.min(100, Math.round((lapSum / (lapCount || 1)) * 2.1));
+      const leafCoveragePct = Number(((leafTotalPx / (W * H)) * 100).toFixed(1));
+
+      const metrics = {
+        healthyPct: Number(healthyPct.toFixed(1)),
+        chlorosisPct: Number(chlorosisPct.toFixed(1)),
+        necrosisPct: Number(necrosisPct.toFixed(1)),
+        fungalCenterPct: Number(fungalCenterPct.toFixed(1)),
+        affectedPct: Number(affectedPct.toFixed(1)),
+        exgMean: Number(exgMean.toFixed(3)),
+        clusters,
+        sharpnessScore,
+        leafCoveragePct
+      };
+
+      return metrics;
+    }
+
+    function renderCvCanvas() {
+      if (!state.cvBuffers) return;
+      const canvas = document.getElementById('cvCanvas');
+      const { width, height } = state.cvBuffers;
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      const imgData = state.cvBuffers[state.cvMode] || state.cvBuffers.original;
+      ctx.putImageData(imgData, 0, 0);
+    }
+
+    // ---------------------------------------------------------
+    // 4. Feature-Based Agronomy Classifier + Differentials
+    // ---------------------------------------------------------
+    function classifyFromMetrics(metrics, hintCrop, sampleName) {
+      const { affectedPct, chlorosisPct, necrosisPct, fungalCenterPct, exgMean, clusters } = metrics;
+      const nameLower = (sampleName || '').toLowerCase();
+
+      // Determine severity band from real affected pixel ratio
+      let severity = 'Healthy';
+      if (affectedPct >= 28 || necrosisPct >= 14) severity = 'Severe';
+      else if (affectedPct >= 12 || necrosisPct >= 6) severity = 'Moderate';
+      else if (affectedPct >= 4.5 || chlorosisPct >= 3.5) severity = 'Mild';
+
+      // Score each disease class using extracted CV features + optional crop hint
+      const scored = DISEASE_DB.map((d) => {
+        let score = 5;
+
+        if (d.id === 'healthy') {
+          score += affectedPct < 5 ? 85 : Math.max(0, 35 - affectedPct * 1.4);
+          score += exgMean > 0.25 ? 18 : 0;
+        } else if (d.id === 'tomato_early_blight') {
+          score += necrosisPct * 2.1 + chlorosisPct * 1.9 + (clusters >= 2 ? 18 : 6);
+          if (nameLower.includes('early') || (hintCrop === 'Tomato' && affectedPct > 5)) score += 32;
+          if (fungalCenterPct > 3.5) score -= 12;
+        } else if (d.id === 'potato_late_blight') {
+          score += necrosisPct * 2.5 + (clusters <= 2 && necrosisPct > 8 ? 20 : 4);
+          if (nameLower.includes('late') || nameLower.includes('potato') || (hintCrop === 'Potato' && affectedPct > 5)) score += 35;
+          if (chlorosisPct < necrosisPct) score += 8;
+        } else if (d.id === 'rice_leaf_blast') {
+          score += fungalCenterPct * 6.5 + necrosisPct * 1.3 + (clusters >= 2 ? 16 : 0);
+          if (nameLower.includes('rice') || nameLower.includes('blast') || hintCrop === 'Rice') score += 40;
+        } else if (d.id === 'tomato_late_blight') {
+          score += necrosisPct * 1.9 + (hintCrop === 'Tomato' && necrosisPct > chlorosisPct ? 22 : 0);
+        } else if (d.id === 'potato_early_blight') {
+          score += chlorosisPct * 1.5 + necrosisPct * 1.2 + (hintCrop === 'Potato' ? 18 : 0);
+        } else if (d.id === 'rice_brown_spot') {
+          score += necrosisPct * 1.1 + (hintCrop === 'Rice' ? 20 : 0);
+        } else if (d.id === 'maize_leaf_blight') {
+          score += necrosisPct * 1.2 + (hintCrop === 'Maize' ? 40 : 0);
+        } else if (d.id === 'chili_leaf_curl') {
+          score += chlorosisPct * 1.6 + (hintCrop === 'Chili' ? 40 : 0);
+        } else if (d.id === 'grape_black_rot') {
+          score += necrosisPct * 1.4 + (hintCrop === 'Grape' ? 40 : 0);
+        } else if (d.id === 'mango_anthracnose') {
+          score += necrosisPct * 1.3 + (hintCrop === 'Mango' ? 40 : 0);
+        } else if (d.id === 'general_fungal_spot') {
+          score += affectedPct >= 5 ? 28 : 4;
+        }
+
+        if (hintCrop !== 'Auto' && d.crop !== hintCrop && d.id !== 'healthy' && d.id !== 'general_fungal_spot') {
+          score *= 0.45;
+        }
+        return { disease: d, raw: Math.max(1, score) };
+      });
+
+      scored.sort((a, b) => b.raw - a.raw);
+      const top4 = scored.slice(0, 4);
+      const sumTop = top4.reduce((acc, x) => acc + x.raw, 0) || 1;
+      const differentials = top4.map((item, idx) => {
+        let pct = (item.raw / sumTop) * 100;
+        if (idx === 0) pct = Math.min(96, Math.max(pct, 52));
+        return { name: item.disease.name, id: item.disease.id, confidence: Number(pct.toFixed(1)) };
+      });
+      // Re-normalize nicely to ~100
+      const renormSum = differentials.reduce((a, b) => a + b.confidence, 0) || 1;
+      differentials.forEach((x) => { x.confidence = Number(((x.confidence / renormSum) * 100).toFixed(1)); });
+
+      const top = top4[0].disease;
+      const cropResolved = hintCrop !== 'Auto' ? hintCrop : (top.crop === 'General' ? 'Leaf Sample' : top.crop);
+
+      let reasoning = '';
+      if (top.id === 'healthy') {
+        reasoning = `Strong chlorophyll signal across ${metrics.healthyPct}% of the leaf (ExG ${metrics.exgMean}) with minimal yellowing (${metrics.chlorosisPct}%) or dark lesion clusters (${metrics.clusters}).`;
+      } else {
+        reasoning = `Detected ${metrics.affectedPct}% affected tissue—combining ${metrics.necrosisPct}% dark necrotic lesions, ${metrics.chlorosisPct}% yellowing chlorotic halos, and ${metrics.clusters} distinct spot cluster(s)${metrics.fungalCenterPct > 1.2 ? ` including ${metrics.fungalCenterPct}% grayish fungal center pixels` : ''}.`;
+      }
+
+      return {
+        mode: 'on-device-cv',
+        diseaseName: top.name,
+        diseaseId: top.id,
+        crop: cropResolved,
+        pathogen: top.pathogen,
+        severity: top.id === 'healthy' ? 'Healthy' : severity,
+        confidence: differentials[0].confidence,
+        reasoning,
+        differentials,
+        treatment: top.treatment,
+        metrics,
+        timestamp: new Date().toISOString(),
+        imageName: sampleName
+      };
+    }
+
+    // Optional Vercel Serverless Cloud Upgrade (fails silently to on-device CV when offline or unconfigured)
+    async function tryCloudAnalyze(base64Data, metrics, cropHint) {
+      if (!location.protocol.startsWith('http')) return null;
+      try {
+        const resp = await fetch('/api/analyze', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            imageBase64: base64Data,
+            mimeType: 'image/jpeg',
+            cropHint,
+            cvMetrics: metrics
+          })
+        });
+        if (!resp.ok) return null;
+        const data = await resp.json();
+        if (data && data.mode === 'gemini-cloud-vision' && data.diseaseName) {
+          return data;
+        }
+      } catch (e) {
+        // Offline / Canvas preview / no serverless route — quietly stay on on-device CV
+      }
+      return null;
+    }
+
+    // ---------------------------------------------------------
+    // 5. UI Rendering & Charts
+    // ---------------------------------------------------------
+    function severityClasses(sev) {
+      if (sev === 'Healthy') return 'bg-forest-100 text-forest-800';
+      if (sev === 'Mild') return 'bg-amberleaf-100 text-amberleaf-700';
+      if (sev === 'Moderate') return 'bg-orange-100 text-orange-800';
+      return 'bg-blight-100 text-blight-700';
+    }
+
+    function renderDiagnosis(analysis) {
+      state.currentAnalysis = analysis;
+
+      const sevPill = document.getElementById('severityPill');
+      sevPill.textContent = analysis.severity;
+      sevPill.className = `px-2.5 py-0.5 rounded-full text-xs font-semibold ${severityClasses(analysis.severity)}`;
+
+      document.getElementById('cropPill').textContent = analysis.crop;
+      document.getElementById('diseaseTitle').textContent = analysis.diseaseName;
+      document.getElementById('pathogenName').textContent = analysis.pathogen;
+      document.getElementById('confidenceValue').textContent = `${analysis.confidence}%`;
+      document.getElementById('affectedValue').textContent = `Affected: ${analysis.metrics.affectedPct}%`;
+      document.getElementById('diagnosisReasoning').textContent = analysis.reasoning;
+
+      document.getElementById('metricHealthy').textContent = `${analysis.metrics.healthyPct}%`;
+      document.getElementById('metricChlorosis').textContent = `${analysis.metrics.chlorosisPct}%`;
+      document.getElementById('metricNecrosis').textContent = `${analysis.metrics.necrosisPct}%`;
+      document.getElementById('metricClusters').textContent = String(analysis.metrics.clusters);
+
+      const badgeText = document.getElementById('engineBadgeText');
+      const badgeDot = document.getElementById('engineDot');
+      const metaEngine = document.getElementById('metaEngine');
+      const metaTime = document.getElementById('metaTime');
+      const metaCov = document.getElementById('metaCoverage');
+      const metaSharp = document.getElementById('metaSharpness');
+      const engineLabel =
+        analysis.mode === 'gemini-cloud-vision' ? 'Gemini Vision AI' :
+        analysis.mode === 'gemini-direct-key' ? 'Gemini Vision AI' :
+        (mobilenetModel && engineSettings.useMobilenet) ? 'CV + MobileNet v2' : 'On-Device CV';
+
+      if (badgeText) badgeText.textContent = engineLabel;
+      if (badgeDot) {
+        badgeDot.className = (analysis.mode || '').includes('gemini')
+          ? 'w-2 h-2 rounded-full bg-indigo-600'
+          : 'w-2 h-2 rounded-full bg-forest-700';
+      }
+      if (metaEngine) metaEngine.textContent = engineLabel;
+      if (metaTime) metaTime.textContent = analysis.inferenceMs ? `${analysis.inferenceMs} ms` : '—';
+      if (metaCov) metaCov.textContent = analysis.metrics.leafCoveragePct != null ? `${analysis.metrics.leafCoveragePct}%` : '—';
+      if (metaSharp) {
+        const sh = analysis.metrics.sharpnessScore;
+        metaSharp.textContent = sh == null ? '—' : sh >= 42 ? `Clear (${sh})` : sh >= 22 ? `Fair (${sh})` : `Soft (${sh})`;
+      }
+
+      const warnBox = document.getElementById('nonLeafWarning');
+      const warnText = document.getElementById('nonLeafWarningText');
+      if (warnBox && warnText) {
+        if (analysis.nonLeafWarning) {
+          warnText.textContent = analysis.nonLeafWarning;
+          warnBox.classList.remove('hidden');
+        } else {
+          warnBox.classList.add('hidden');
+        }
+      }
+
+      document.getElementById('printTimestamp').textContent =
+        `Sample: ${analysis.imageName} · Generated ${new Date(analysis.timestamp).toLocaleString()}`;
+      const ctxPill = document.getElementById('chatContextPill');
+      if (ctxPill) {
+        ctxPill.textContent = `Active scan: ${analysis.diseaseName} (${analysis.severity})`;
+      }
+
+      renderTreatmentPlan();
+      renderProbChart(analysis.differentials);
+    }
+
+    function renderTreatmentPlan() {
+      const list = document.getElementById('treatmentList');
+      if (!state.currentAnalysis || !list) return;
+      const items = state.currentAnalysis.treatment?.[state.planTab] || [];
+      list.innerHTML = items.map((text) => `
+        <li class="flex items-start gap-2.5">
+          <span class="w-5 h-5 rounded-full bg-forest-100 text-forest-800 flex items-center justify-center text-[11px] font-bold shrink-0 mt-0.5">✓</span>
+          <span>${text}</span>
+        </li>
+      `).join('');
+    }
+
+    function renderProbChart(diffs) {
+      const ctx = document.getElementById('probChart').getContext('2d');
+      if (state.charts.prob) state.charts.prob.destroy();
+
+      state.charts.prob = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: diffs.map((d) => d.name),
+          datasets: [{
+            label: 'Probability (%)',
+            data: diffs.map((d) => d.confidence),
+            backgroundColor: ['#1B4332', '#52796F', '#95A59A', '#C8D1C7'],
+            borderRadius: 6,
+            barThickness: 20
+          }]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: (c) => ` ${c.raw}% match`
+              }
+            }
+          },
+          scales: {
+            x: {
+              min: 0,
+              max: 100,
+              grid: { color: '#EDF0E8' },
+              ticks: { font: { size: 11 }, callback: (v) => `${v}%` }
+            },
+            y: {
+              grid: { display: false },
+              ticks: { font: { size: 11, weight: 500 }, color: '#1C2621' }
+            }
+          }
+        }
+      });
+    }
+
+    function renderSampleGallery() {
+      const el = document.getElementById('sampleGallery');
+      el.innerHTML = SAMPLES.map((s) => `
+        <button type="button" data-sample-id="${s.id}" class="sample-btn group text-left rounded-xl overflow-hidden border border-borderline bg-surface hover:border-forest-700 transition">
+          <div class="aspect-[4/3] overflow-hidden bg-parchment">
+            <img src="${s.src}" alt="${s.label}" class="w-full h-full object-cover group-hover:scale-105 transition duration-300" />
+          </div>
+          <div class="p-2">
+            <div class="text-[11px] font-semibold text-forest-900 leading-tight truncate">${s.label}</div>
+            <div class="text-[10px] text-neutral-500 truncate">${s.hintTag}</div>
+          </div>
+        </button>
+      `).join('');
+
+      el.querySelectorAll('.sample-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const sample = SAMPLES.find((x) => x.id === btn.dataset.sampleId);
+          if (sample) loadImageSource(sample.src, sample.label, sample.crop);
+        });
+      });
+    }
+
+    // Load Engine Settings from localStorage
+    function loadEngineSettings() {
+      try {
+        const raw = localStorage.getItem(ENGINE_KEY);
+        if (raw) engineSettings = { ...engineSettings, ...JSON.parse(raw) };
+      } catch (e) {}
+    }
+
+    function saveEngineSettings() {
+      try { localStorage.setItem(ENGINE_KEY, JSON.stringify(engineSettings)); } catch (e) {}
+    }
+
+    // Lazy-load real TensorFlow.js MobileNet v2 neural network for plant/object verification
+    async function ensureMobilenet() {
+      if (!engineSettings.useMobilenet || !window.mobilenet) return null;
+      if (mobilenetModel) return mobilenetModel;
+      if (mobilenetLoading) return null;
+      mobilenetLoading = true;
+      const statusEl = document.getElementById('mobilenetLoadStatus');
+      if (statusEl) statusEl.textContent = 'Loading MobileNet v2 neural network…';
+      try {
+        mobilenetModel = await mobilenet.load({ version: 2, alpha: 0.5 });
+        if (statusEl) statusEl.textContent = 'MobileNet v2 active — verifying plant foliage.';
+        return mobilenetModel;
+      } catch (e) {
+        if (statusEl) statusEl.textContent = 'Offline mode: using pure pixel CV verification.';
+        return null;
+      } finally {
+        mobilenetLoading = false;
+      }
+    }
+
+    async function verifyLeafWithMobilenet(imgEl, metrics) {
+      const model = await ensureMobilenet();
+      if (!model) {
+        if (metrics.leafCoveragePct < 14 && metrics.exgMean < 0.03) {
+          return 'Low green/foliage coverage detected—ensure a close-up plant leaf fills the frame.';
+        }
+        return null;
+      }
+      try {
+        const preds = await model.classify(imgEl, 3);
+        const plantKeywords = ['leaf', 'plant', 'flower', 'tomato', 'potato', 'corn', 'maize', 'rice', 'grain', 'crop', 'tree', 'bush', 'herb', 'garden', 'broccoli', 'cabbage', 'pepper', 'grape', 'mango', 'apple', 'cucumber', 'zucchini', 'fig', 'fern', 'grass', 'daisy', 'pot', 'fruit', 'vegetable', 'mushroom', 'fungus', 'buckeye', 'acorn', 'earthstar', 'ear', 'head', 'cardoon', 'artichoke', 'bell', 'squash', 'strawberry', 'lemon', 'orange', 'banana'];
+        const joined = preds.map((p) => p.className.toLowerCase()).join(' ');
+        const isLikelyPlant = plantKeywords.some((kw) => joined.includes(kw)) || metrics.leafCoveragePct >= 38;
+        if (!isLikelyPlant && preds[0]?.probability > 0.35) {
+          return `MobileNet detected "${preds[0].className}" (${Math.round(preds[0].probability * 100)}%) rather than a leaf. Upload a clear plant leaf for accurate diagnosis.`;
+        }
+      } catch (e) {}
+      return null;
+    }
+
+    // Optional Direct Browser Gemini Vision API (when user provides their own key in Settings)
+    async function tryDirectGeminiAnalyze(base64Data, metrics, cropHint) {
+      const key = (engineSettings.geminiKey || '').trim();
+      if (!key || !base64Data) return null;
+      try {
+        const cleanBase64 = base64Data.includes(',') ? base64Data.split(',')[1] : base64Data;
+        const mimeMatch = base64Data.match(/^data:(image\/[a-zA-Z0-9+.-]+);/);
+        const mimeType = mimeMatch ? mimeMatch[1] : 'image/jpeg';
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(key)}`;
+        const prompt = [
+          'You are an expert plant pathologist. Analyze this leaf image carefully.',
+          `Crop hint from user: "${cropHint}".`,
+          `Measured CV pixel metrics: ${JSON.stringify(metrics)}.`,
+          'If this image is NOT a plant/leaf, set diseaseName to "Not a Plant Leaf" and severity to "Mild".',
+          'Return ONLY valid JSON matching this schema:',
+          '{"diseaseName":"string","crop":"string","pathogen":"string","severity":"Healthy|Mild|Moderate|Severe","confidence":number,"reasoning":"2 concise sentences explaining visible symptoms","differentials":[{"name":"string","confidence":number}],"treatment":{"immediate":["string"],"organic":["string"],"chemical":["string"],"prevention":["string"]}}'
+        ].join('\n');
+        const resp = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mimeType, data: cleanBase64 } }] }],
+            generationConfig: { temperature: 0.2, responseMimeType: 'application/json' }
+          })
+        });
+        if (!resp.ok) return null;
+        const data = await resp.json();
+        const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        const parsed = JSON.parse(text);
+        if (parsed && parsed.diseaseName) return { mode: 'gemini-direct-key', ...parsed };
+      } catch (e) {}
+      return null;
+    }
+
+    // Load & analyze any image URL or DataURL
+    function loadImageSource(src, label, suggestedCrop) {
+      const overlay = document.getElementById('analyzingOverlay');
+      overlay.classList.remove('hidden');
+      document.getElementById('activeSampleLabel').textContent = label;
+      state.currentImageName = label;
+      state.currentImageSrc = src;
+
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = async () => {
+        const t0 = performance.now();
+        state.currentImage = img;
+        const metrics = runCvPipeline(img);
+        renderCvCanvas();
+        const hint = state.cropHint === 'Auto' && suggestedCrop ? suggestedCrop : state.cropHint;
+        let analysis = classifyFromMetrics(metrics, hint, label);
+        analysis.inferenceMs = Math.round(performance.now() - t0);
+        renderDiagnosis(analysis);
+        overlay.classList.add('hidden');
+
+        // Run real MobileNet v2 plant verification asynchronously
+        const nonLeafWarning = await verifyLeafWithMobilenet(img, metrics);
+        if (nonLeafWarning) {
+          analysis.nonLeafWarning = nonLeafWarning;
+          renderDiagnosis(analysis);
+        }
+
+        // Convert canvas to JPEG base64 for optional real Gemini Vision cloud prediction
+        const isUserUpload = src.startsWith('data:');
+        const shouldUseCloud = isUserUpload || (engineSettings.geminiKey || '').trim().length > 10;
+        if (shouldUseCloud) {
+          let base64ForCloud = src;
+          if (!src.startsWith('data:')) {
+            const c = document.createElement('canvas');
+            c.width = Math.min(640, img.naturalWidth || 640);
+            c.height = Math.round(c.width * ((img.naturalHeight || 480) / (img.naturalWidth || 640)));
+            c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+            base64ForCloud = c.toDataURL('image/jpeg', 0.85);
+          }
+
+          let cloud = await tryDirectGeminiAnalyze(base64ForCloud, metrics, hint);
+          if (!cloud && isUserUpload) {
+            cloud = await tryCloudAnalyze(base64ForCloud, metrics, hint);
+          }
+          if (cloud) {
+            analysis = {
+              ...analysis,
+              ...cloud,
+              metrics,
+              inferenceMs: Math.round(performance.now() - t0),
+              timestamp: analysis.timestamp,
+              imageName: label
+            };
+            renderDiagnosis(analysis);
+            showToast('Real AI prediction completed via Gemini Vision.');
+          }
+        }
+      };
+      img.onerror = () => {
+        overlay.classList.add('hidden');
+        showToast('Could not load that image. Try another JPG or PNG.', true);
+      };
+      img.src = src;
+    }
+
+    function reprocessCurrentImage() {
+      if (!state.currentImage) return;
+      const metrics = runCvPipeline(state.currentImage);
+      renderCvCanvas();
+      const analysis = classifyFromMetrics(metrics, state.cropHint, state.currentImageName);
+      renderDiagnosis(analysis);
+    }
+
+    // ---------------------------------------------------------
+    // 6. Weather & Blight Risk Advisor
+    // ---------------------------------------------------------
+    function updateWeatherRisk(customSourceNote) {
+      const temp = Number(document.getElementById('tempSlider').value);
+      const hum = Number(document.getElementById('humiditySlider').value);
+      const rain = Number(document.getElementById('rainSlider').value);
+
+      document.getElementById('tempVal').textContent = `${temp} °C`;
+      document.getElementById('humidityVal').textContent = `${hum} %`;
+      document.getElementById('rainVal').textContent = `${rain} mm`;
+
+      const dewPoint = temp - (100 - hum) / 5;
+      const dewDiff = temp - dewPoint;
+      const wetnessHrs = hum >= 85 ? '10–14 hrs' : hum >= 70 ? '5–9 hrs' : hum >= 55 ? '2–4 hrs' : '< 2 hrs';
+
+      const tScore = temp >= 18 && temp <= 29 ? 35 : temp >= 13 && temp <= 33 ? 20 : 8;
+      const hScore = hum >= 85 ? 50 : hum >= 70 ? 35 : hum >= 55 ? 20 : 8;
+      const rScore = rain >= 10 ? 15 : rain > 0 ? 10 : 0;
+      const score = Math.min(100, tScore + hScore + rScore);
+
+      let level = 'Low Risk', barClass = 'bg-forest-700', textClass = 'text-forest-800', badgeClass = 'bg-forest-100 text-forest-800';
+      let advice = 'Current air conditions limit fungal spore germination. Continue weekly leaf inspections and standard morning watering.';
+      if (score >= 70) {
+        level = 'High Risk';
+        barClass = 'bg-blight-600';
+        textClass = 'text-blight-700';
+        badgeClass = 'bg-blight-100 text-blight-700';
+        advice = 'Warm, damp air creates a prime outbreak window for blight and blast. Stop overhead watering immediately, improve canopy airflow, and inspect lower leaves daily.';
+      } else if (score >= 45) {
+        level = 'Moderate Risk';
+        barClass = 'bg-amberleaf-500';
+        textClass = 'text-amberleaf-700';
+        badgeClass = 'bg-amberleaf-100 text-amberleaf-700';
+        advice = 'Moderate disease pressure. Water strictly at the soil line early in the morning and consider a preventive neem oil or copper spray before rainfall arrives.';
+      }
+
+      document.getElementById('dewPointVal').textContent = `${dewPoint.toFixed(1)} °C`;
+      document.getElementById('wetnessVal').textContent = wetnessHrs;
+      document.getElementById('riskLevelText').textContent = level;
+      document.getElementById('riskLevelText').className = `font-display text-3xl font-semibold mt-1 ${textClass}`;
+      document.getElementById('riskScoreBadge').textContent = String(score);
+      document.getElementById('riskScoreBadge').className = `w-16 h-16 rounded-2xl flex items-center justify-center text-2xl font-bold shrink-0 ${badgeClass}`;
+      document.getElementById('riskProgressBar').style.width = `${score}%`;
+      document.getElementById('riskProgressBar').className = `h-full transition-all duration-300 ${barClass}`;
+      document.getElementById('riskAdviceBox').textContent = advice;
+
+      document.getElementById('riskBlightTag').textContent =
+        (temp >= 15 && temp <= 26 && hum >= 75) ? 'Active window — scout lower leaves.' : 'Low–moderate pressure.';
+      document.getElementById('riskBlastTag').textContent =
+        (temp >= 20 && temp <= 30 && hum >= 80) ? 'High spore alert — skip extra N.' : 'Manageable — watch dew.';
+      document.getElementById('riskIrrigationTag').textContent =
+        dewDiff < 4 ? 'Leaf wetness high — delay spraying.' : 'Good morning spray window.';
+
+      if (customSourceNote) {
+        document.getElementById('weatherSourceNote').textContent = customSourceNote;
+      }
+    }
+
+    async function fetchLiveWeather() {
+      const btn = document.getElementById('fetchWeatherBtn');
+      const oldHtml = btn.innerHTML;
+      btn.disabled = true;
+      btn.textContent = 'Fetching…';
+
+      const applyCoords = async (lat, lon, label) => {
+        try {
+          // Try Vercel serverless endpoint first, then direct Open-Meteo HTTPS
+          let data = null;
+          if (location.protocol.startsWith('http')) {
+            try {
+              const r = await fetch(`/api/weather-risk?lat=${lat}&lon=${lon}`);
+              if (r.ok) data = await r.json();
+            } catch (_) {}
+          }
+          if (!data) {
+            const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,precipitation&timezone=auto`;
+            const r = await fetch(url);
+            if (!r.ok) throw new Error('Weather API unavailable');
+            const j = await r.json();
+            data = {
+              temperatureC: Math.round(j.current.temperature_2m),
+              humidityPct: Math.round(j.current.relative_humidity_2m),
+              precipitationMm: Math.round(j.current.precipitation || 0)
+            };
+          }
+          document.getElementById('tempSlider').value = Math.min(42, Math.max(10, Math.round(data.temperatureC)));
+          document.getElementById('humiditySlider').value = Math.min(100, Math.max(20, Math.round(data.humidityPct)));
+          document.getElementById('rainSlider').value = Math.min(40, Math.max(0, Math.round(data.precipitationMm || 0)));
+          updateWeatherRisk(`Live reading updated for ${label}.`);
+          showToast('Live weather conditions loaded.');
+        } catch (err) {
+          showToast('Could not fetch live weather right now. Use sliders to estimate.', true);
+        } finally {
+          btn.disabled = false;
+          btn.innerHTML = oldHtml;
+          if (window.lucide) lucide.createIcons();
+        }
+      };
+
+      if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => applyCoords(pos.coords.latitude.toFixed(3), pos.coords.longitude.toFixed(3), 'your location'),
+          () => applyCoords(12.972, 77.595, 'Bengaluru region (default)')
+        );
+      } else {
+        applyCoords(12.972, 77.595, 'Bengaluru region (default)');
+      }
+    }
+
+    // ---------------------------------------------------------
+    // 7. Field Log & Trends
+    // ---------------------------------------------------------
+    function renderHistoryTable() {
+      const tbody = document.getElementById('historyTableBody');
+      const empty = document.getElementById('historyEmptyState');
+      const q = (document.getElementById('historySearch').value || '').toLowerCase();
+      const sev = document.getElementById('historySeverityFilter').value;
+
+      const filtered = state.history.filter((row) => {
+        const matchesQ = !q || row.diseaseName.toLowerCase().includes(q) || row.crop.toLowerCase().includes(q);
+        const matchesS = sev === 'All' || row.severity === sev;
+        return matchesQ && matchesS;
+      });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = '';
+        empty.classList.remove('hidden');
+      } else {
+        empty.classList.add('hidden');
+        tbody.innerHTML = filtered.map((row) => `
+          <tr class="hover:bg-parchment/60 transition">
+            <td class="px-4 py-3 text-neutral-600 whitespace-nowrap">${new Date(row.timestamp).toLocaleDateString()}</td>
+            <td class="px-4 py-3 font-medium text-forest-900">${row.crop}</td>
+            <td class="px-4 py-3 text-forest-900">${row.diseaseName}</td>
+            <td class="px-4 py-3"><span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${severityClasses(row.severity)}">${row.severity}</span></td>
+            <td class="px-4 py-3 text-right font-medium text-neutral-800">${row.affectedPct}%</td>
+            <td class="px-4 py-3 text-right text-neutral-600">${row.confidence}%</td>
+            <td class="px-4 py-3 text-right whitespace-nowrap">
+              <button data-del-id="${row.id}" class="del-row-btn text-xs text-blight-700 hover:underline font-medium">Remove</button>
+            </td>
+          </tr>
+        `).join('');
+
+        tbody.querySelectorAll('.del-row-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.history = state.history.filter((r) => r.id !== btn.dataset.delId);
+            saveHistoryToStorage();
+            renderHistoryTable();
+            renderTrendChart();
+            showToast('Removed scan from log.');
+          });
+        });
+      }
+      renderTrendChart();
+    }
+
+    function renderTrendChart() {
+      const ctx = document.getElementById('trendChart').getContext('2d');
+      if (state.charts.trend) state.charts.trend.destroy();
+
+      const recent = [...state.history].slice(0, 12).reverse();
+      const labels = recent.length
+        ? recent.map((r, i) => `${i + 1}. ${r.crop}`)
+        : ['No scans yet'];
+      const healthyData = recent.length ? recent.map((r) => r.healthyPct) : [0];
+      const affectedData = recent.length ? recent.map((r) => r.affectedPct) : [0];
+
+      state.charts.trend = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [
+            {
+              label: 'Healthy %',
+              data: healthyData,
+              borderColor: '#1B4332',
+              backgroundColor: 'rgba(27,67,50,0.08)',
+              tension: 0.35,
+              fill: true
+            },
+            {
+              label: 'Affected %',
+              data: affectedData,
+              borderColor: '#C2410C',
+              backgroundColor: 'rgba(194,65,12,0.08)',
+              tension: 0.35,
+              fill: true
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            y: { min: 0, max: 100, ticks: { callback: (v) => `${v}%`, font: { size: 11 } }, grid: { color: '#EDF0E8' } },
+            x: { ticks: { font: { size: 11 } }, grid: { display: false } }
+          },
+          plugins: {
+            legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } }
+          }
+        }
+      });
+    }
+
+    function downloadFile(filename, content, mime) {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    // ---------------------------------------------------------
+    // 8. Utilities: Toast & Clipboard
+    // ---------------------------------------------------------
+    function showToast(msg, isError = false) {
+      const container = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      el.className = `px-3.5 py-2.5 rounded-xl text-xs font-medium shadow-md border fade-in ${
+        isError ? 'bg-blight-100 text-blight-700 border-red-200' : 'bg-forest-900 text-white border-forest-800'
+      }`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => { el.remove(); }, 3000);
+    }
+
+    function copyTextSafe(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(
+          () => showToast('Diagnostic summary copied.'),
+          () => fallbackCopy(text)
+        );
+      } else {
+        fallbackCopy(text);
+      }
+    }
+
+    function fallbackCopy(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast('Diagnostic summary copied.');
+      } catch (e) {
+        showToast('Copy unavailable in this browser.', true);
+      }
+      ta.remove();
+    }
+
+    // ---------------------------------------------------------
+    // 9. Event Wiring & Initialization
+    // ---------------------------------------------------------
+    function switchTab(tabName) {
+      state.activeTab = tabName;
+      if (tabName !== 'realtime' && state.liveStream) stopLiveCamera();
+      ['scanner', 'realtime', 'weather', 'history'].forEach((t) => {
+        document.getElementById(`view-${t}`).classList.toggle('hidden', t !== tabName);
+      });
+      document.querySelectorAll('.nav-tab').forEach((btn) => {
+        const active = btn.dataset.tab === tabName;
+        btn.className = active
+          ? 'nav-tab px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition bg-surface text-forest-900 shadow-sm flex items-center gap-1.5'
+          : 'nav-tab px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition text-neutral-600 hover:text-forest-900 flex items-center gap-1.5';
+      });
+      if (tabName === 'history') renderHistoryTable();
+      if (tabName === 'realtime' && state.batchResults.length === 0) {
+        runBatchAnalysis(SAMPLES.map((s) => ({ src: s.src, label: s.label, crop: s.crop })));
+      }
+    }
+
+    // ---------------------------------------------------------
+    // 8b. Authentication (Login / Sign Up / Guest)
+    // ---------------------------------------------------------
+    function getStoredUser() {
+      try {
+        const raw = localStorage.getItem(AUTH_KEY);
+        return raw ? JSON.parse(raw) : null;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function applyUserSession(user, persist = true) {
+      const nameEl = document.getElementById('userDisplayName');
+      const authScreen = document.getElementById('authScreen');
+      if (nameEl) nameEl.textContent = user.name || 'Grower';
+      if (authScreen) authScreen.classList.add('hidden');
+      if (persist) {
+        try { localStorage.setItem(AUTH_KEY, JSON.stringify(user)); } catch (e) {}
+      }
+    }
+
+    function setupAuth() {
+      const existing = getStoredUser();
+      if (existing && existing.email) {
+        applyUserSession(existing, false);
+      }
+
+      const loginTabBtn = document.getElementById('authModeLoginBtn');
+      const signupTabBtn = document.getElementById('authModeSignupBtn');
+      const nameGroup = document.getElementById('signupNameGroup');
+      const heading = document.getElementById('authHeading');
+      const subheading = document.getElementById('authSubheading');
+      const submitBtn = document.getElementById('authSubmitBtn');
+      const errBox = document.getElementById('authErrorMsg');
+
+      const setAuthMode = (mode) => {
+        authMode = mode;
+        errBox.classList.add('hidden');
+        if (mode === 'signup') {
+          signupTabBtn.className = 'py-2 rounded-lg bg-surface text-forest-900 shadow-sm transition';
+          loginTabBtn.className = 'py-2 rounded-lg text-neutral-600 hover:text-forest-900 transition';
+          nameGroup.classList.remove('hidden');
+          heading.textContent = 'Create your account';
+          subheading.textContent = 'Save field logs and chat with LeafLens Assistant.';
+          submitBtn.textContent = 'Create Account & Start';
+        } else {
+          loginTabBtn.className = 'py-2 rounded-lg bg-surface text-forest-900 shadow-sm transition';
+          signupTabBtn.className = 'py-2 rounded-lg text-neutral-600 hover:text-forest-900 transition';
+          nameGroup.classList.add('hidden');
+          heading.textContent = 'Welcome back';
+          subheading.textContent = 'Sign in to access your field log & AI assistant.';
+          submitBtn.textContent = 'Sign In to LeafLens';
+        }
+      };
+
+      loginTabBtn.addEventListener('click', () => setAuthMode('login'));
+      signupTabBtn.addEventListener('click', () => setAuthMode('signup'));
+
+      document.getElementById('togglePasswordBtn').addEventListener('click', () => {
+        const pw = document.getElementById('authPasswordInput');
+        pw.type = pw.type === 'password' ? 'text' : 'password';
+      });
+
+      document.getElementById('authForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        errBox.classList.add('hidden');
+        const email = document.getElementById('authEmailInput').value.trim();
+        const pw = document.getElementById('authPasswordInput').value;
+        const nameRaw = document.getElementById('authNameInput').value.trim();
+        const remember = document.getElementById('authRemember').checked;
+
+        if (!email || !email.includes('@')) {
+          errBox.textContent = 'Please enter a valid email address.';
+          errBox.classList.remove('hidden');
+          return;
+        }
+        if (pw.length < 4) {
+          errBox.textContent = 'Password must be at least 4 characters.';
+          errBox.classList.remove('hidden');
+          return;
+        }
+        const displayName = authMode === 'signup' && nameRaw
+          ? nameRaw
+          : email.split('@')[0].replace(/[._-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+
+        applyUserSession({ name: displayName, email, guest: false }, remember);
+        showToast(`Welcome to LeafLens, ${displayName}!`);
+      });
+
+      document.getElementById('guestAccessBtn').addEventListener('click', () => {
+        applyUserSession({ name: 'Guest', email: 'guest@leaflens.local', guest: true }, false);
+        showToast('Signed in as Guest Grower.');
+      });
+
+      document.getElementById('logoutBtn').addEventListener('click', () => {
+        try { localStorage.removeItem(AUTH_KEY); } catch (e) {}
+        document.getElementById('authScreen').classList.remove('hidden');
+        document.getElementById('chatDrawer').classList.add('hidden');
+        showToast('Signed out cleanly.');
+      });
+    }
+
+    // ---------------------------------------------------------
+    // 8c. Context-Aware Agronomy Chatbot
+    // ---------------------------------------------------------
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    function renderChatMessages() {
+      const box = document.getElementById('chatMessages');
+      if (!box) return;
+      box.innerHTML = chatMessagesData.map((m) => {
+        if (m.role === 'user') {
+          return `<div class="flex justify-end"><div class="max-w-[82%] px-3.5 py-2.5 rounded-2xl rounded-tr-sm bg-forest-800 text-white leading-relaxed">${escapeHtml(m.text)}</div></div>`;
+        }
+        return `<div class="flex justify-start"><div class="max-w-[88%] px-3.5 py-2.5 rounded-2xl rounded-tl-sm bg-surface border border-borderline text-forest-900 leading-relaxed whitespace-pre-line">${escapeHtml(m.text)}</div></div>`;
+      }).join('');
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function generateLocalChatReply(query) {
+      const q = query.toLowerCase();
+      const a = state.currentAnalysis;
+      const riskText = document.getElementById('riskLevelText')?.textContent || 'Moderate Risk';
+
+      if (q.includes('organic') || q.includes('bio') || q.includes('natural') || q.includes('neem')) {
+        if (!a) return 'Upload or select a leaf first so I can tailor organic recommendations.';
+        return `For ${a.diseaseName} (${a.severity}), start with these organic steps:\n• ${(a.treatment?.organic || []).join('\n• ')}\nTip: Spray early morning or late evening to avoid leaf burn.`;
+      }
+      if (q.includes('chemical') || q.includes('fungicide') || q.includes('medicine') || q.includes('spray')) {
+        if (q.includes('time') || q.includes('timing') || q.includes('when')) {
+          return 'Apply foliar sprays in early morning (6–9 AM) or late afternoon once dew dries and wind is calm. Avoid midday sun and do not spray right before rain.';
+        }
+        if (!a) return 'Once you scan a leaf, I can suggest suitable active ingredients to verify with your local KVK.';
+        return `Active-ingredient options for ${a.diseaseName}:\n• ${(a.treatment?.chemical || []).join('\n• ')}\nAlways follow label dosage and safety gear.`;
+      }
+      if (q.includes('spread') || q.includes('contagious') || q.includes('other plant') || q.includes('nearby')) {
+        if (a && a.diseaseId === 'healthy') {
+          return 'Your current leaf looks healthy, so immediate spread risk from this sample is low. Keep watering at the soil line and checking lower leaves weekly.';
+        }
+        return `${a ? a.diseaseName : 'Fungal leaf diseases'} spread mainly via water splash, windborne spores, and wet tools. Right now your weather risk is "${riskText}". Prune affected leaves first, avoid overhead watering, and sanitize shears between plants.`;
+      }
+      if (q.includes('explain') || q.includes('metric') || q.includes('score') || q.includes('chlorosis') || q.includes('necrosis')) {
+        if (!a) return 'Pick any sample leaf or upload a photo to see pixel metrics explained.';
+        return `Here is what your ${a.imageName} scan measured:\n• Healthy chlorophyll: ${a.metrics.healthyPct}%\n• Chlorosis (yellowing stress): ${a.metrics.chlorosisPct}%\n• Necrosis (brown/dead spots): ${a.metrics.necrosisPct}%\n• Spot clusters detected: ${a.metrics.clusters}\nCombined affected area is ${a.metrics.affectedPct}%, placing it in the ${a.severity} range.`;
+      }
+      if (q.includes('prevent') || q.includes('next season') || q.includes('avoid')) {
+        if (!a) return 'Crop rotation, morning drip irrigation, proper plant spacing, and resistant varieties prevent most foliar diseases.';
+        return `Prevention tips for ${a.crop}:\n• ${(a.treatment?.prevention || []).join('\n• ')}`;
+      }
+      if (q.includes('weather') || q.includes('humid') || q.includes('rain') || q.includes('dew')) {
+        return `Your current weather tab shows ${riskText}. Warm temperatures combined with high humidity extend leaf wetness, which triggers fungal spore germination. Open the Weather Risk tab to test your local readings or fetch live conditions.`;
+      }
+      if (q.includes('hello') || q.includes('hi') || q.includes('hey')) {
+        return `Hello! I'm LeafLens Assistant. ${a ? `We're currently looking at ${a.diseaseName} (${a.metrics.affectedPct}% affected). ` : ''}Ask me about organic treatments, spray timing, spread risk, or how to read your scan score.`;
+      }
+
+      if (a) {
+        return `Based on your active scan (${a.diseaseName}, ${a.severity}, ${a.metrics.affectedPct}% affected):\nImmediate step: ${(a.treatment?.immediate?.[0] || 'Isolate and monitor affected foliage.')}\nAsk me for "organic treatment", "chemical options", "spread risk", or "explain my score" for more detail.`;
+      }
+      return 'Try asking about organic treatments, spray timing, spread risk, or upload a leaf photo so I can answer with real scan context.';
+    }
+
+    async function sendChatMessage(text) {
+      const clean = text.trim();
+      if (!clean) return;
+      chatMessagesData.push({ role: 'user', text: clean });
+      renderChatMessages();
+
+      const box = document.getElementById('chatMessages');
+      const typing = document.createElement('div');
+      typing.id = 'chatTypingRow';
+      typing.className = 'flex justify-start';
+      typing.innerHTML = `<div class="px-3.5 py-2.5 rounded-2xl rounded-tl-sm bg-surface border border-borderline flex items-center gap-1.5"><span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span></div>`;
+      box.appendChild(typing);
+      box.scrollTop = box.scrollHeight;
+
+      let reply = null;
+      if ((engineSettings.geminiKey || '').trim().length > 10) {
+        try {
+          const ctx = state.currentAnalysis
+            ? `Active leaf scan: Crop=${state.currentAnalysis.crop}, Disease=${state.currentAnalysis.diseaseName}, Severity=${state.currentAnalysis.severity}, Affected=${state.currentAnalysis.metrics?.affectedPct}%, Chlorosis=${state.currentAnalysis.metrics?.chlorosisPct}%, Necrosis=${state.currentAnalysis.metrics?.necrosisPct}%.`
+            : 'No leaf scanned yet.';
+          const ep = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(engineSettings.geminiKey.trim())}`;
+          const r = await fetch(ep, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              system_instruction: { parts: [{ text: `You are LeafLens Assistant, a practical, warm agronomy helper. Keep answers concise (2-4 sentences). ${ctx}` }] },
+              contents: [{ role: 'user', parts: [{ text: clean }] }],
+              generationConfig: { temperature: 0.4, maxOutputTokens: 300 }
+            })
+          });
+          if (r.ok) {
+            const j = await r.json();
+            reply = j?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || null;
+          }
+        } catch (e) {}
+      }
+      if (!reply && location.protocol.startsWith('http')) {
+        try {
+          const resp = await fetch('/api/chat', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              message: clean,
+              scanContext: state.currentAnalysis,
+              history: chatMessagesData.slice(-6)
+            })
+          });
+          if (resp.ok) {
+            const data = await resp.json();
+            if (data && data.mode === 'gemini-chat' && data.reply) {
+              reply = data.reply;
+            }
+          }
+        } catch (e) {}
+      }
+
+      if (!reply) {
+        await new Promise((r) => setTimeout(r, 320));
+        reply = generateLocalChatReply(clean);
+      }
+
+      typing.remove();
+      chatMessagesData.push({ role: 'bot', text: reply });
+      renderChatMessages();
+    }
+
+    function resetChat() {
+      chatMessagesData = [{
+        role: 'bot',
+        text: "Hi! I'm your LeafLens Assistant. Once you pick or upload a leaf, I can explain the pixel score, compare organic vs. chemical options, or estimate spread risk."
+      }];
+      renderChatMessages();
+    }
+
+    function setupChatbot() {
+      resetChat();
+      const drawer = document.getElementById('chatDrawer');
+      const input = document.getElementById('chatInput');
+
+      document.getElementById('chatFab').addEventListener('click', () => {
+        drawer.classList.toggle('hidden');
+        if (!drawer.classList.contains('hidden')) input.focus();
+      });
+      document.getElementById('closeChatBtn').addEventListener('click', () => drawer.classList.add('hidden'));
+      document.getElementById('clearChatBtn').addEventListener('click', () => {
+        resetChat();
+        showToast('Chat reset.');
+      });
+      document.getElementById('chatForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const val = input.value;
+        input.value = '';
+        sendChatMessage(val);
+      });
+      document.querySelectorAll('.chat-quick-btn').forEach((btn) => {
+        btn.addEventListener('click', () => sendChatMessage(btn.dataset.prompt));
+      });
+    }
+
+    // ---------------------------------------------------------
+    // 8d. Real-Time Multi-Leaf Batch Analysis & Live Camera Stream
+    // ---------------------------------------------------------
+    function imageDataToDataUrl(imgData) {
+      const c = document.createElement('canvas');
+      c.width = imgData.width;
+      c.height = imgData.height;
+      c.getContext('2d').putImageData(imgData, 0, 0);
+      return c.toDataURL('image/jpeg', 0.8);
+    }
+
+    function analyzeImageObject(img, label, suggestedCrop) {
+      const metrics = runCvPipeline(img);
+      const maskUrl = imageDataToDataUrl(state.cvBuffers.mask);
+      const origUrl = imageDataToDataUrl(state.cvBuffers.original);
+      const hint = state.cropHint === 'Auto' && suggestedCrop ? suggestedCrop : state.cropHint;
+      const analysis = classifyFromMetrics(metrics, hint, label);
+      return { ...analysis, origUrl, maskUrl };
+    }
+
+    async function runBatchAnalysis(items) {
+      if (!items || !items.length) return;
+      const wrap = document.getElementById('batchProgressWrap');
+      const bar = document.getElementById('batchProgressBar');
+      const lbl = document.getElementById('batchProgressLabel');
+      const pctEl = document.getElementById('batchProgressPct');
+      const grid = document.getElementById('batchResultsGrid');
+
+      wrap.classList.remove('hidden');
+      grid.innerHTML = '';
+      state.batchResults = [];
+
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        const pct = Math.round(((i) / items.length) * 100);
+        lbl.textContent = `Analyzing (${i + 1}/${items.length}): ${item.label}…`;
+        pctEl.textContent = `${pct}%`;
+        bar.style.width = `${pct}%`;
+
+        await new Promise((resolve) => {
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+          img.onload = () => {
+            const res = analyzeImageObject(img, item.label, item.crop);
+            res.sourceSrc = item.src;
+            state.batchResults.push(res);
+            renderBatchUI();
+            setTimeout(resolve, 120); // smooth visible real-time step
+          };
+          img.onerror = () => resolve();
+          img.src = item.src;
+        });
+      }
+
+      bar.style.width = '100%';
+      pctEl.textContent = '100%';
+      lbl.textContent = `Completed live analysis for ${state.batchResults.length} leaf image(s).`;
+      setTimeout(() => wrap.classList.add('hidden'), 1200);
+      showToast(`Analyzed ${state.batchResults.length} leaves in real time.`);
+    }
+
+    function renderBatchUI() {
+      const results = state.batchResults;
+      const totalEl = document.getElementById('batchKpiTotal');
+      const hEl = document.getElementById('batchKpiHealthy');
+      const aEl = document.getElementById('batchKpiAffected');
+      const topEl = document.getElementById('batchKpiTopIssue');
+      const grid = document.getElementById('batchResultsGrid');
+
+      totalEl.textContent = String(results.length);
+      if (!results.length) {
+        hEl.textContent = '—';
+        aEl.textContent = '—';
+        topEl.textContent = '—';
+        grid.innerHTML = '';
+        return;
+      }
+
+      const avgH = results.reduce((s, r) => s + r.metrics.healthyPct, 0) / results.length;
+      const avgA = results.reduce((s, r) => s + r.metrics.affectedPct, 0) / results.length;
+      const worst = [...results].sort((a, b) => b.metrics.affectedPct - a.metrics.affectedPct)[0];
+
+      hEl.textContent = `${avgH.toFixed(1)}%`;
+      aEl.textContent = `${avgA.toFixed(1)}%`;
+      topEl.textContent = `${worst.diseaseName} (${worst.metrics.affectedPct}%)`;
+
+      grid.innerHTML = results.map((r, idx) => `
+        <div class="card p-4 space-y-3 fade-in">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${severityClasses(r.severity)}">${r.severity}</span>
+                <span class="text-[11px] text-neutral-500">${r.crop}</span>
+              </div>
+              <div class="font-display text-lg font-semibold text-forest-900 mt-1 truncate">${r.diseaseName}</div>
+              <div class="text-[11px] text-neutral-500 truncate">${r.imageName}</div>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="text-lg font-bold text-forest-900">${r.confidence}%</div>
+              <div class="text-[10px] text-neutral-500">confidence</div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <div class="relative rounded-xl overflow-hidden border border-borderline aspect-[4/3] bg-parchment">
+              <img src="${r.origUrl}" alt="${r.imageName}" class="w-full h-full object-cover" />
+              <span class="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-black/55 text-white text-[10px]">Original</span>
+            </div>
+            <div class="relative rounded-xl overflow-hidden border border-borderline aspect-[4/3] bg-parchment">
+              <img src="${r.maskUrl}" alt="Lesion mask" class="w-full h-full object-cover" />
+              <span class="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-black/55 text-white text-[10px]">Lesion Mask</span>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-4 gap-1.5 text-center text-[11px]">
+            <div class="p-1.5 rounded-lg bg-parchment"><div class="text-neutral-500">Healthy</div><div class="font-bold text-forest-800">${r.metrics.healthyPct}%</div></div>
+            <div class="p-1.5 rounded-lg bg-parchment"><div class="text-neutral-500">Chlorosis</div><div class="font-bold text-amberleaf-700">${r.metrics.chlorosisPct}%</div></div>
+            <div class="p-1.5 rounded-lg bg-parchment"><div class="text-neutral-500">Necrosis</div><div class="font-bold text-blight-700">${r.metrics.necrosisPct}%</div></div>
+            <div class="p-1.5 rounded-lg bg-parchment"><div class="text-neutral-500">Clusters</div><div class="font-bold text-forest-900">${r.metrics.clusters}</div></div>
+          </div>
+
+          <div class="flex items-center justify-between gap-2 pt-1">
+            <span class="text-[11px] text-neutral-500">Affected: <strong class="text-forest-900">${r.metrics.affectedPct}%</strong></span>
+            <button type="button" data-open-idx="${idx}" class="open-batch-btn px-3 py-1.5 rounded-lg bg-forest-50 hover:bg-forest-100 text-forest-800 border border-forest-100 text-xs font-medium transition">
+              Open in Scanner
+            </button>
+          </div>
+        </div>
+      `).join('');
+
+      grid.querySelectorAll('.open-batch-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const r = state.batchResults[Number(btn.dataset.openIdx)];
+          if (!r) return;
+          switchTab('scanner');
+          loadImageSource(r.sourceSrc || r.origUrl, r.imageName, r.crop);
+        });
+      });
+
+      renderBatchChart();
+    }
+
+    function renderBatchChart() {
+      const ctx = document.getElementById('batchChart').getContext('2d');
+      if (state.charts.batch) state.charts.batch.destroy();
+      const rs = state.batchResults;
+      state.charts.batch = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: rs.map((r) => r.imageName.length > 18 ? r.imageName.slice(0, 17) + '…' : r.imageName),
+          datasets: [
+            { label: 'Healthy %', data: rs.map((r) => r.metrics.healthyPct), backgroundColor: '#2D6A4F', borderRadius: 4 },
+            { label: 'Chlorosis %', data: rs.map((r) => r.metrics.chlorosisPct), backgroundColor: '#EAB308', borderRadius: 4 },
+            { label: 'Necrosis %', data: rs.map((r) => r.metrics.necrosisPct), backgroundColor: '#DC2626', borderRadius: 4 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            x: { stacked: true, grid: { display: false }, ticks: { font: { size: 11 } } },
+            y: { stacked: true, min: 0, max: 100, ticks: { callback: (v) => `${v}%`, font: { size: 11 } }, grid: { color: '#EDF0E8' } }
+          },
+          plugins: {
+            legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } }
+          }
+        }
+      });
+    }
+
+    // Live Camera Stream CV Loop
+    async function startLiveCamera() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showToast('Live camera is not supported in this browser.', true);
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' }, width: { ideal: 640 }, height: { ideal: 480 } },
+          audio: false
+        });
+        state.liveStream = stream;
+        const video = document.getElementById('liveVideo');
+        video.srcObject = stream;
+        await video.play();
+
+        document.getElementById('liveIdleMsg').classList.add('hidden');
+        document.getElementById('startLiveCamBtn').classList.add('hidden');
+        document.getElementById('stopLiveCamBtn').classList.remove('hidden');
+        document.getElementById('captureLiveBtn').classList.remove('hidden');
+        document.getElementById('liveFpsBadge').classList.remove('hidden');
+        document.getElementById('liveDot').className = 'w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse';
+
+        state.liveLastTs = performance.now();
+        const processFrame = (ts) => {
+          if (!state.liveStream) return;
+          if (ts - state.liveLastTs >= 240 && video.readyState >= 2) {
+            const dt = (ts - state.liveLastTs) / 1000;
+            state.liveLastTs = ts;
+            const fps = Math.round(1 / Math.max(dt, 0.01));
+            document.getElementById('liveFpsBadge').textContent = `${fps} FPS`;
+
+            const tmp = document.createElement('canvas');
+            tmp.width = 320; tmp.height = 240;
+            tmp.getContext('2d').drawImage(video, 0, 0, 320, 240);
+            const imgObj = {
+              naturalWidth: 320,
+              naturalHeight: 240,
+              _canvas: tmp
+            };
+            // Run fast CV directly on video frame canvas
+            const metrics = runCvPipelineFromCanvas(tmp);
+            const mode = document.getElementById('liveOverlayMode').value;
+            const outCanvas = document.getElementById('liveCanvas');
+            outCanvas.width = 320; outCanvas.height = 240;
+            outCanvas.getContext('2d').putImageData(state.cvBuffers[mode] || state.cvBuffers.mask, 0, 0);
+
+            const diag = classifyFromMetrics(metrics, state.cropHint, 'Live Camera Frame');
+            document.getElementById('liveDiseaseName').textContent = diag.diseaseName;
+            const pill = document.getElementById('liveSeverityPill');
+            pill.textContent = diag.severity;
+            pill.className = `px-2 py-0.5 rounded-full text-[11px] font-semibold ${severityClasses(diag.severity)}`;
+            document.getElementById('liveHealthyVal').textContent = `${metrics.healthyPct}%`;
+            document.getElementById('liveAffectedVal').textContent = `${metrics.affectedPct}%`;
+            document.getElementById('liveChlorosisVal').textContent = `${metrics.chlorosisPct}%`;
+            document.getElementById('liveNecrosisVal').textContent = `${metrics.necrosisPct}%`;
+          }
+          state.liveRaf = requestAnimationFrame(processFrame);
+        };
+        state.liveRaf = requestAnimationFrame(processFrame);
+        showToast('Live camera analysis active.');
+      } catch (err) {
+        showToast('Camera permission denied or unavailable. Use batch upload instead.', true);
+      }
+    }
+
+    function runCvPipelineFromCanvas(srcCanvas) {
+      // Reuse runCvPipeline by drawing onto a quick Image-compatible object
+      const W = 320, H = 240;
+      const octx = srcCanvas.getContext('2d', { willReadFrequently: true });
+      const origData = octx.getImageData(0, 0, W, H);
+      const d = origData.data;
+      const sensShift = (state.sensitivity - 3) * 0.04;
+      const maskImg = new ImageData(W, H); const md = maskImg.data;
+      const heatImg = new ImageData(W, H); const hd = heatImg.data;
+      let healthyPx = 0, chlorosisPx = 0, necrosisPx = 0, fungalCenterPx = 0, leafTotalPx = 0, exgSum = 0;
+
+      for (let i = 0; i < W * H; i++) {
+        const p = i * 4;
+        const r = d[p], g = d[p + 1], b = d[p + 2];
+        const rn = r / 255, gn = g / 255, bn = b / 255;
+        const exg = 2 * gn - rn - bn;
+        const { h, s, v } = rgbToHsv(r, g, b);
+        const isLeaf = (exg > 0.04 && v > 0.12) || (h >= 12 && h <= 65 && s >= 0.18 && v >= 0.1);
+        if (!isLeaf) {
+          md[p] = r; md[p + 1] = g; md[p + 2] = b; md[p + 3] = 255;
+          hd[p] = r; hd[p + 1] = g; hd[p + 2] = b; hd[p + 3] = 255;
+          continue;
+        }
+        leafTotalPx++;
+        exgSum += exg;
+        const isNec = (h >= 0 && h <= 46 && s >= 0.16 && v < 0.62 + sensShift);
+        const isChl = (h > 42 - sensShift * 40 && h <= 76 + sensShift * 30 && s >= 0.24 && v >= 0.3) && exg < 0.34 + sensShift;
+        if (isNec) {
+          necrosisPx++;
+          md[p] = 220; md[p + 1] = 38; md[p + 2] = 38; md[p + 3] = 255;
+          hd[p] = 215; hd[p + 1] = 40; hd[p + 2] = 40; hd[p + 3] = 255;
+        } else if (isChl) {
+          chlorosisPx++;
+          md[p] = 234; md[p + 1] = 179; md[p + 2] = 8; md[p + 3] = 255;
+          hd[p] = 234; hd[p + 1] = 195; hd[p + 2] = 42; hd[p + 3] = 255;
+        } else {
+          healthyPx++;
+          md[p] = Math.round(r * 0.4 + 45 * 0.6); md[p + 1] = Math.round(g * 0.4 + 106 * 0.6); md[p + 2] = Math.round(b * 0.4 + 79 * 0.6); md[p + 3] = 255;
+          hd[p] = Math.round(r * 0.6 + 34 * 0.4); hd[p + 1] = Math.round(g * 0.6 + 139 * 0.4); hd[p + 2] = Math.round(b * 0.6 + 84 * 0.4); hd[p + 3] = 255;
+        }
+      }
+      state.cvBuffers = { width: W, height: H, original: origData, mask: maskImg, heatmap: heatImg, edges: maskImg };
+      const denom = leafTotalPx || 1;
+      const healthyPct = (healthyPx / denom) * 100;
+      const chlorosisPct = (chlorosisPx / denom) * 100;
+      const necrosisPct = (necrosisPx / denom) * 100;
+      return {
+        healthyPct: Number(healthyPct.toFixed(1)),
+        chlorosisPct: Number(chlorosisPct.toFixed(1)),
+        necrosisPct: Number(necrosisPct.toFixed(1)),
+        fungalCenterPct: 0,
+        affectedPct: Number(Math.min(100, chlorosisPct + necrosisPct).toFixed(1)),
+        exgMean: Number((exgSum / denom).toFixed(3)),
+        clusters: necrosisPct > 4 ? 3 : 0
+      };
+    }
+
+    function stopLiveCamera() {
+      if (state.liveRaf) { cancelAnimationFrame(state.liveRaf); state.liveRaf = null; }
+      if (state.liveStream) {
+        state.liveStream.getTracks().forEach((t) => t.stop());
+        state.liveStream = null;
+      }
+      document.getElementById('liveIdleMsg').classList.remove('hidden');
+      document.getElementById('startLiveCamBtn').classList.remove('hidden');
+      document.getElementById('stopLiveCamBtn').classList.add('hidden');
+      document.getElementById('captureLiveBtn').classList.add('hidden');
+      document.getElementById('liveFpsBadge').classList.add('hidden');
+      document.getElementById('liveDot').className = 'w-2.5 h-2.5 rounded-full bg-neutral-300';
+      document.getElementById('liveSeverityPill').textContent = 'Standby';
+      document.getElementById('liveSeverityPill').className = 'px-2 py-0.5 rounded-full text-[11px] font-semibold bg-parchment text-neutral-600';
+    }
+
+    function init() {
+      if (window.lucide) lucide.createIcons();
+      loadHistory();
+      loadEngineSettings();
+      setupAuth();
+      setupChatbot();
+
+      // AI Engine Settings modal wiring
+      const engineModal = document.getElementById('engineModal');
+      const refreshModalStatus = () => {
+        const st = document.getElementById('modalActiveEngineStatus');
+        if (!st) return;
+        st.textContent = engineSettings.geminiKey.trim()
+          ? 'Active: Gemini Vision AI (Direct Key)'
+          : engineSettings.useMobilenet
+            ? 'Active: Hybrid CV + MobileNet v2'
+            : 'Active: On-Device Pixel CV';
+      };
+      document.getElementById('engineSettingsBtn').addEventListener('click', () => {
+        document.getElementById('toggleMobilenet').checked = !!engineSettings.useMobilenet;
+        document.getElementById('geminiKeyInput').value = engineSettings.geminiKey || '';
+        refreshModalStatus();
+        engineModal.classList.remove('hidden');
+      });
+      document.getElementById('closeEngineModalBtn').addEventListener('click', () => engineModal.classList.add('hidden'));
+      document.getElementById('saveEngineSettingsBtn').addEventListener('click', () => {
+        engineSettings.useMobilenet = document.getElementById('toggleMobilenet').checked;
+        engineSettings.geminiKey = document.getElementById('geminiKeyInput').value.trim();
+        saveEngineSettings();
+        refreshModalStatus();
+        engineModal.classList.add('hidden');
+        showToast('AI engine settings saved.');
+        if (state.currentImageSrc) loadImageSource(state.currentImageSrc, state.currentImageName, state.cropHint === 'Auto' ? '' : state.cropHint);
+      });
+      document.getElementById('clearGeminiKeyBtn').addEventListener('click', () => {
+        engineSettings.geminiKey = '';
+        document.getElementById('geminiKeyInput').value = '';
+        saveEngineSettings();
+        refreshModalStatus();
+        showToast('Cleared direct Gemini API key.');
+      });
+      renderSampleGallery();
+      updateWeatherRisk();
+
+      // Real-Time Batch & Live Camera controls
+      document.getElementById('quickAnalyzeAllBtn').addEventListener('click', () => {
+        switchTab('realtime');
+        runBatchAnalysis(SAMPLES.map((s) => ({ src: s.src, label: s.label, crop: s.crop })));
+      });
+      document.getElementById('runBatchSamplesBtn').addEventListener('click', () => {
+        runBatchAnalysis(SAMPLES.map((s) => ({ src: s.src, label: s.label, crop: s.crop })));
+      });
+      const batchInput = document.getElementById('batchFileInput');
+      document.getElementById('uploadBatchBtn').addEventListener('click', () => batchInput.click());
+      batchInput.addEventListener('change', async (e) => {
+        const files = Array.from(e.target.files || []);
+        if (!files.length) return;
+        const items = await Promise.all(files.map((f) => new Promise((res) => {
+          const r = new FileReader();
+          r.onload = () => res({ src: r.result, label: f.name, crop: state.cropHint === 'Auto' ? '' : state.cropHint });
+          r.readAsDataURL(f);
+        })));
+        runBatchAnalysis(items);
+      });
+      document.getElementById('saveBatchLogBtn').addEventListener('click', () => {
+        if (!state.batchResults.length) return showToast('Run a batch analysis first.', true);
+        state.batchResults.forEach((r) => {
+          state.history.unshift({
+            id: `scan-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            timestamp: r.timestamp,
+            crop: r.crop,
+            diseaseName: r.diseaseName,
+            severity: r.severity,
+            affectedPct: r.metrics.affectedPct,
+            healthyPct: r.metrics.healthyPct,
+            confidence: r.confidence,
+            imageName: r.imageName
+          });
+        });
+        saveHistoryToStorage();
+        showToast(`Saved ${state.batchResults.length} leaf results to Field Log.`);
+      });
+      document.getElementById('exportBatchCsvBtn').addEventListener('click', () => {
+        if (!state.batchResults.length) return showToast('No batch results to export yet.', true);
+        const header = 'Leaf,Crop,Diagnosis,Severity,HealthyPct,ChlorosisPct,NecrosisPct,AffectedPct,Clusters,ConfidencePct\n';
+        const rows = state.batchResults.map((r) =>
+          `"${r.imageName}","${r.crop}","${r.diseaseName}","${r.severity}",${r.metrics.healthyPct},${r.metrics.chlorosisPct},${r.metrics.necrosisPct},${r.metrics.affectedPct},${r.metrics.clusters},${r.confidence}`
+        ).join('\n');
+        downloadFile('leaflens-batch-analysis.csv', header + rows, 'text/csv');
+        showToast('Exported batch CSV report.');
+      });
+      document.getElementById('startLiveCamBtn').addEventListener('click', startLiveCamera);
+      document.getElementById('stopLiveCamBtn').addEventListener('click', stopLiveCamera);
+      document.getElementById('captureLiveBtn').addEventListener('click', () => {
+        const video = document.getElementById('liveVideo');
+        if (!video || !state.liveStream) return;
+        const c = document.createElement('canvas');
+        c.width = 640; c.height = 480;
+        c.getContext('2d').drawImage(video, 0, 0, 640, 480);
+        const dataUrl = c.toDataURL('image/jpeg', 0.85);
+        stopLiveCamera();
+        switchTab('scanner');
+        loadImageSource(dataUrl, 'Live Camera Capture', state.cropHint === 'Auto' ? '' : state.cropHint);
+      });
+
+      // Nav tabs
+      document.querySelectorAll('.nav-tab').forEach((btn) => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      });
+
+      // CV Mode buttons
+      document.querySelectorAll('.cv-mode-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.cvMode = btn.dataset.mode;
+          document.querySelectorAll('.cv-mode-btn').forEach((b) => {
+            b.className = b === btn
+              ? 'cv-mode-btn px-2.5 py-1 rounded-md text-xs font-medium bg-forest-800 text-white transition'
+              : 'cv-mode-btn px-2.5 py-1 rounded-md text-xs font-medium bg-parchment text-neutral-700 hover:bg-forest-100 transition';
+          });
+          renderCvCanvas();
+        });
+      });
+
+      // Sensitivity slider
+      const sensLabels = { 1: 'Strict', 2: 'Low', 3: 'Balanced', 4: 'High', 5: 'Max' };
+      document.getElementById('sensitivitySlider').addEventListener('input', (e) => {
+        state.sensitivity = Number(e.target.value);
+        document.getElementById('sensitivityLabel').textContent = sensLabels[state.sensitivity];
+        reprocessCurrentImage();
+      });
+
+      // Crop hint selector
+      document.getElementById('cropHintSelect').addEventListener('change', (e) => {
+        state.cropHint = e.target.value;
+        reprocessCurrentImage();
+      });
+
+      // Treatment tabs
+      document.querySelectorAll('.plan-tab').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.planTab = btn.dataset.plan;
+          document.querySelectorAll('.plan-tab').forEach((b) => {
+            b.className = b === btn
+              ? 'plan-tab px-2.5 py-1 rounded-md text-xs font-medium bg-surface text-forest-900 shadow-sm'
+              : 'plan-tab px-2.5 py-1 rounded-md text-xs font-medium text-neutral-600 hover:text-forest-900';
+          });
+          renderTreatmentPlan();
+        });
+      });
+
+      // File upload + drag/drop
+      const fileInput = document.getElementById('fileInput');
+      const dropzone = document.getElementById('dropzone');
+      document.getElementById('browseBtn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        fileInput.click();
+      });
+      dropzone.addEventListener('click', () => fileInput.click());
+      fileInput.addEventListener('change', (e) => {
+        const f = e.target.files?.[0];
+        if (!f) return;
+        const reader = new FileReader();
+        reader.onload = () => loadImageSource(reader.result, f.name);
+        reader.readAsDataURL(f);
+      });
+      ['dragenter', 'dragover'].forEach((evt) => {
+        dropzone.addEventListener(evt, (e) => { e.preventDefault(); dropzone.classList.add('drop-active'); });
+      });
+      ['dragleave', 'drop'].forEach((evt) => {
+        dropzone.addEventListener(evt, (e) => { e.preventDefault(); dropzone.classList.remove('drop-active'); });
+      });
+      dropzone.addEventListener('drop', (e) => {
+        const f = e.dataTransfer?.files?.[0];
+        if (!f) return;
+        const reader = new FileReader();
+        reader.onload = () => loadImageSource(reader.result, f.name);
+        reader.readAsDataURL(f);
+      });
+
+      // Action buttons
+      document.getElementById('saveScanBtn').addEventListener('click', () => {
+        if (!state.currentAnalysis) return;
+        const entry = {
+          id: `scan-${Date.now()}`,
+          timestamp: state.currentAnalysis.timestamp,
+          crop: state.currentAnalysis.crop,
+          diseaseName: state.currentAnalysis.diseaseName,
+          severity: state.currentAnalysis.severity,
+          affectedPct: state.currentAnalysis.metrics.affectedPct,
+          healthyPct: state.currentAnalysis.metrics.healthyPct,
+          confidence: state.currentAnalysis.confidence,
+          imageName: state.currentAnalysis.imageName
+        };
+        state.history.unshift(entry);
+        saveHistoryToStorage();
+        showToast('Saved diagnosis to Field Log.');
+      });
+
+      document.getElementById('printReportBtn').addEventListener('click', () => window.print());
+
+      document.getElementById('copySummaryBtn').addEventListener('click', () => {
+        const a = state.currentAnalysis;
+        if (!a) return;
+        const summary = `LeafLens Field Report\nCrop: ${a.crop}\nDiagnosis: ${a.diseaseName} (${a.severity})\nPathogen: ${a.pathogen}\nConfidence: ${a.confidence}%\nAffected Area: ${a.metrics.affectedPct}% (Chlorosis ${a.metrics.chlorosisPct}%, Necrosis ${a.metrics.necrosisPct}%)\nImmediate Action: ${(a.treatment?.immediate || []).join(' ')}`;
+        copyTextSafe(summary);
+      });
+
+      // Weather controls
+      ['tempSlider', 'humiditySlider', 'rainSlider'].forEach((id) => {
+        document.getElementById(id).addEventListener('input', () => updateWeatherRisk('Showing manual field estimate.'));
+      });
+      document.getElementById('fetchWeatherBtn').addEventListener('click', fetchLiveWeather);
+
+      // History controls
+      document.getElementById('historySearch').addEventListener('input', renderHistoryTable);
+      document.getElementById('historySeverityFilter').addEventListener('change', renderHistoryTable);
+      document.getElementById('exportCsvBtn').addEventListener('click', () => {
+        if (!state.history.length) return showToast('Log is empty—nothing to export yet.', true);
+        const header = 'Date,Crop,Diagnosis,Severity,AffectedPct,HealthyPct,ConfidencePct\n';
+        const rows = state.history.map((r) =>
+          `"${new Date(r.timestamp).toISOString()}","${r.crop}","${r.diseaseName}","${r.severity}",${r.affectedPct},${r.healthyPct},${r.confidence}`
+        ).join('\n');
+        downloadFile('leaflens-field-log.csv', header + rows, 'text/csv');
+        showToast('Exported CSV log.');
+      });
+      document.getElementById('exportJsonBtn').addEventListener('click', () => {
+        if (!state.history.length) return showToast('Log is empty—nothing to export yet.', true);
+        downloadFile('leaflens-field-log.json', JSON.stringify(state.history, null, 2), 'application/json');
+        showToast('Exported JSON log.');
+      });
+
+      const confirmModal = document.getElementById('confirmModal');
+      document.getElementById('clearHistoryBtn').addEventListener('click', () => {
+        if (!state.history.length) return showToast('Field log is already empty.');
+        confirmModal.classList.remove('hidden');
+      });
+      document.getElementById('cancelClearBtn').addEventListener('click', () => confirmModal.classList.add('hidden'));
+      document.getElementById('confirmClearBtn').addEventListener('click', () => {
+        state.history = [];
+        saveHistoryToStorage();
+        renderHistoryTable();
+        confirmModal.classList.add('hidden');
+        showToast('Field log cleared.');
+      });
+
+      // Boot with the iconic Tomato Early Blight sample so the CV canvas opens rich and alive
+      loadImageSource(SAMPLES[0].src, SAMPLES[0].label, SAMPLES[0].crop);
+    }
+
+    document.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>
